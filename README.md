@@ -53,19 +53,19 @@ dependencies {
 ```java
 import static vt.async.await.VT.async;
 import static vt.async.await.VT.await;
-
 import vt.async.await.Async;
 
 public class CustomerDashboard {
 
     public Dashboard loadCustomerDashboard(String id) {
+        
         // Immediate parallel submission on virtual threads
-        Async<Customer> customerTask = async(() -> customerService.findRequired(id));
-        Async<List<Order>> ordersTask = async(() -> orderService.findForCustomer(id));
+        Async<Customer> findCustomer = async(() -> customerService.findRequired(id));
+        Async<List<Order>> findCustomerOrders = async(() -> orderService.findForCustomer(id));
 
         // Await results
-        Customer customer = await(customerTask);
-        List<Order> orders = await(ordersTask);
+        Customer customer = await(findCustomer);
+        List<Order> orders = await(findCutomerOders);
 
         return new Dashboard(customer, orders);
     }
@@ -168,15 +168,15 @@ public class DashboardService {
 
     public DashboardResponse getDashboard(String customerId) {
         try (AsyncScope scope = asyncRuntime.scope()) {
-            Async<CustomerDto> customerTask = scope.async("load-customer",
+            Async<CustomerDto> fetchCustomer = scope.async("load-customer",
                     () -> customerClient.fetchCustomer(customerId));
             
-            Async<List<OrderDto>> ordersTask = scope.async("load-orders",
+            Async<List<OrderDto>> fetchOrder = scope.async("load-orders",
                     () -> orderClient.fetchOrders(customerId));
 
             // Await both results
-            CustomerDto customer = scope.await(customerTask);
-            List<OrderDto> orders = scope.await(ordersTask);
+            CustomerDto customer = scope.await(fetchCustomer);
+            List<OrderDto> orders = scope.await(fetchOrders);
 
             return new DashboardResponse(customer, orders);
         }
