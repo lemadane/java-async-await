@@ -1,4 +1,4 @@
-rootProject.name = 'vt-async-await'
+rootProject.name = 'java-async-await'
 
 include 'vt-async-await-spring-boot-autoconfigure'
 include 'vt-async-await-spring-boot-starter'
