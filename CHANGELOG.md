@@ -8,15 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- `allSettled` returns an immutable snapshot of task handles instead of the caller's collection.
+- Documented callback execution threads, combinator cancellation ownership, and uncaught-handler limitations.
 - **API Renamed**: `AsyncTask` → `Async`, `AsyncTaskScope` → `AsyncScope`, `AsyncTaskDecorator` → `AsyncDecorator`, `AsyncTaskExecutionException` → `AsyncExecutionException`.
 - **Security**: `SecurityAsyncTaskDecorator` now gives each task its own `SecurityContext` copy instead of sharing one mutable instance across concurrent tasks.
 - **Security**: Request attribute propagation is now opt-in via `vt.concurrent.propagate-request-context=true` (was on by default), because tasks that outlive the HTTP request may access recycled request objects.
 - The default uncaught exception handler and completion-listener failures are now logged via `System.Logger` instead of being silently swallowed.
 
 ### Added
+- `AsyncRuntime.scoped(...)` uses the configured runtime for automatic scope cleanup.
+- `Async.isExecuting()` distinguishes physical execution from logical cancellation.
+- `AsyncOutcome` and `settledResults(...)` provide immutable terminal outcome snapshots on all facades.
 - `AsyncRuntime.createUnstartedTask(String, Runnable)` overload.
 
 ### Fixed
+- Timed awaits apply one deadline to result and completion-listener waits; awaiters no longer dispatch callbacks.
+- Untimed awaits wait for pre-publication listeners consistently for success, failure, and cancellation.
+- Scopes retain unfinished runners without rethrowing failures already consumed through their await/combinator APIs.
+- Combinators accept `Collection<? extends Async<? extends T>>`, including ordinary typed task lists.
 - `all`/`any`/`race`/`allSettled` now cancel all participating tasks when the awaiting thread is interrupted, instead of orphaning them.
 - `Async.start()` no longer leaves the task stuck in `RUNNING` when submission fails; the task transitions to `FAILED` and awaiters unblock.
 - `Async.start()` no longer holds the state lock while submitting to the executor.

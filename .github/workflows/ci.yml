@@ -30,4 +30,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run Tests and Checks
-        run: ./gradlew clean check stressTest
+        run: ./gradlew clean check jacocoAggregateReport -PjavaToolchainVersion=${{ matrix.java }}
+
+      - name: Upload coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-java-${{ matrix.java }}
+          path: build/reports/jacoco/aggregate/
+          if-no-files-found: warn

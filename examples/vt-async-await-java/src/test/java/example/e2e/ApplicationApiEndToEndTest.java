@@ -89,13 +89,7 @@ class ApplicationApiEndToEndTest {
             requests.forEach(Async::cancel);
             try {
                 if (scope != null) {
-                    // A scope may rethrow an already-observed backend failure during cleanup.
-                    try { scope.close(); }
-                    catch (RuntimeException | Error e) {
-                        assertTrue(requests.stream().anyMatch(task -> task.state() == Future.State.FAILED
-                                        && (task.exceptionNow() == e || task.exceptionNow() == e.getCause())),
-                                "Unexpected scope cleanup failure: " + e);
-                    }
+                    scope.close();
                     assertTrue(scope.isClosed());
                 }
             } finally { runtime.close(); }
@@ -161,7 +155,7 @@ class ApplicationApiEndToEndTest {
             if (outcome == Outcome.CANCELLED) task.cancel();
             Collection<Async<? extends String>> tasks = List.of(task);
             if (join == Join.SETTLED) {
-                assertSame(tasks, app.collect(join, tasks));
+                assertEquals(tasks, app.collect(join, tasks));
                 assertTrue(task.isDone());
                 assertEquals(switch (outcome) {
                     case SUCCESS -> Future.State.SUCCESS;
@@ -332,7 +326,7 @@ class ApplicationApiEndToEndTest {
             });
             cancelled.cancel();
             Collection<Async<? extends String>> batch = List.of(ok, failed, cancelled);
-            assertSame(batch, app.collect(Join.SETTLED, batch));
+            assertEquals(batch, app.collect(Join.SETTLED, batch));
             assertEquals("recorded", ok.resultNow());
             assertSame(first, failed.exceptionNow());
             assertTrue(cancelled.isCancelled());

@@ -5,6 +5,7 @@ import vt.async.await.internal.ExceptionSupport;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
@@ -95,7 +96,11 @@ public final class Async<T> implements Future<T> {
 
     /**
      * Registers a callback listener to be executed when the task completes.
-     * If the task is already completed, the listener is run immediately on the caller thread.
+     * Listeners registered before completion publication run on the publishing thread
+     * (normally the worker, or the caller cancelling/rejecting the task). Listeners
+     * registered after publication run immediately on the registering thread and may
+     * overlap earlier listeners. Listener failures are logged and do not alter the result.
+     * Keep listeners short; do not wait for work that itself depends on these listeners.
      *
      * @param listener the listener callback
      */
@@ -214,6 +219,7 @@ public final class Async<T> implements Future<T> {
             if (state == State.CREATED || state == State.RUNNING) {
                 state = terminalState;
                 transitioned = true;
+                listenerDispatchThread = Thread.currentThread();
                 completionPublished.set(true);
             }
         } finally {
@@ -221,7 +227,6 @@ public final class Async<T> implements Future<T> {
         }
 
         if (transitioned) {
-            listenerDispatchThread = Thread.currentThread();
             try {
                 notifyListeners();
             } finally {
@@ -244,6 +249,15 @@ public final class Async<T> implements Future<T> {
             listenerDispatchDone.await();
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
+        }
+    }
+
+    void awaitListenerDispatch(long nanos) throws InterruptedException, TimeoutException {
+        if (listenerDispatchThread == Thread.currentThread()) {
+            return;
+        }
+        if (!listenerDispatchDone.await(Math.max(0L, nanos), TimeUnit.NANOSECONDS)) {
+            throw new TimeoutException("Completion listeners did not finish");
         }
     }
 
@@ -315,7 +329,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Awaits completion of this task and returns its result.
+     * Awaits the task outcome and all listeners registered before completion publication.
+     * This applies equally to success, failure, and cancellation. Unlike {@link #get()},
+     * this waits for listener dispatch. A listener awaiting its own task skips that wait.
      *
      * @return the result of the task
      * @throws RuntimeException if the task threw an unchecked exception or was cancelled
@@ -323,25 +339,33 @@ public final class Async<T> implements Future<T> {
      * @throws AsyncInterruptedException if the awaiting thread was interrupted
      */
     public T await() {
+        T result = null;
+        ExecutionException failure = null;
+        CancellationException cancellation = null;
         try {
-            T result = futureTask.get();
-            if (!completionPublished.get()) {
-                completeFromFuture(futureTask);
-            }
-            awaitListenerDispatch();
-            return result;
+            result = futureTask.get();
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
         } catch (ExecutionException e) {
-            if (!completionPublished.get()) {
-                completeFromFuture(futureTask);
-            }
-            throw ExceptionSupport.unwrapAndRethrow(e);
+            failure = e;
+        } catch (CancellationException e) {
+            cancellation = e;
         }
+        // Only the completion publisher dispatches listeners; awaiters never run them.
+        awaitListenerDispatch();
+        if (failure != null) {
+            throw ExceptionSupport.unwrapAndRethrow(failure);
+        }
+        if (cancellation != null) {
+            throw cancellation;
+        }
+        return result;
     }
 
     /**
-     * Awaits completion of this task up to the specified timeout duration.
+     * Awaits the task outcome and pre-publication listeners within one timeout budget.
+     * A listener timeout can occur even if {@link #isDone()} is true. It does not alter
+     * the outcome; {@link #get()} remains available to retrieve the result alone.
      *
      * @param timeout the maximum duration to wait
      * @return the result of the task
@@ -352,23 +376,32 @@ public final class Async<T> implements Future<T> {
      */
     public T await(Duration timeout) {
         long nanos = toNanosSafe(timeout);
+        long started = System.nanoTime();
+        T result = null;
+        ExecutionException failure = null;
+        CancellationException cancellation = null;
         try {
-            T result = futureTask.get(nanos, TimeUnit.NANOSECONDS);
-            if (!completionPublished.get()) {
-                completeFromFuture(futureTask);
+            try {
+                result = futureTask.get(nanos, TimeUnit.NANOSECONDS);
+            } catch (ExecutionException e) {
+                failure = e;
+            } catch (CancellationException e) {
+                cancellation = e;
             }
-            awaitListenerDispatch();
-            return result;
+            long elapsed = System.nanoTime() - started;
+            awaitListenerDispatch(nanos - Math.max(0L, elapsed));
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
-        } catch (ExecutionException e) {
-            if (!completionPublished.get()) {
-                completeFromFuture(futureTask);
-            }
-            throw ExceptionSupport.unwrapAndRethrow(e);
         } catch (TimeoutException e) {
             throw new AsyncTimeoutException(name, timeout, e);
         }
+        if (failure != null) {
+            throw ExceptionSupport.unwrapAndRethrow(failure);
+        }
+        if (cancellation != null) {
+            throw cancellation;
+        }
+        return result;
     }
 
     static long toNanosSafe(Duration duration) {
@@ -438,7 +471,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Returns whether the task is currently running.
+     * Returns whether the task is logically running on a live worker. Cancellation
+     * makes this false even if the operation has not stopped. Use {@link #isExecuting()}
+     * to inspect physical execution, including completion-listener dispatch.
      *
      * @return {@code true} if running
      */
@@ -453,6 +488,14 @@ public final class Async<T> implements Future<T> {
         } finally {
             stateLock.unlock();
         }
+    }
+
+    /**
+     * Returns whether the runner has started and has not yet exited, even after cancellation.
+     * @return whether physical execution is still in progress
+     */
+    public boolean isExecuting() {
+        return runnerStarted && runnerTerminated.getCount() != 0;
     }
 
     /**

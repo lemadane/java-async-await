@@ -28,6 +28,7 @@ public final class AsyncScope implements AutoCloseable {
     final long id = scopeSequence.incrementAndGet();
     final AsyncRuntime runtime;
     final Set<Async<?>> tasks = ConcurrentHashMap.newKeySet();
+    final Set<Async<?>> observedTasks = ConcurrentHashMap.newKeySet();
     final ReentrantLock lock = new ReentrantLock();
     final java.util.concurrent.CountDownLatch closeLatch = new java.util.concurrent.CountDownLatch(1);
     ScopeState state = ScopeState.OPEN;
@@ -123,13 +124,7 @@ public final class AsyncScope implements AutoCloseable {
      */
     public <T> T await(Async<T> task) {
         validateTaskOwner(task);
-        try {
-            return runtime.await(task);
-        } finally {
-            if (task.isDone() && task.runnerTerminated.getCount() == 0) {
-                tasks.remove(task);
-            }
-        }
+        return observeAwait(task, () -> runtime.await(task));
     }
 
     /**
@@ -143,13 +138,7 @@ public final class AsyncScope implements AutoCloseable {
      */
     public <T> T await(Async<T> task, Duration timeout) {
         validateTaskOwner(task);
-        try {
-            return runtime.await(task, timeout);
-        } finally {
-            if (task.isDone() && task.runnerTerminated.getCount() == 0) {
-                tasks.remove(task);
-            }
-        }
+        return observeAwait(task, () -> runtime.await(task, timeout));
     }
 
     /**
@@ -163,11 +152,29 @@ public final class AsyncScope implements AutoCloseable {
      */
     public <T> T awaitAndCancel(Async<T> task, Duration timeout) {
         validateTaskOwner(task);
+        return observeAwait(task, () -> runtime.awaitAndCancel(task, timeout));
+    }
+
+    <T> T observeAwait(Async<T> task, java.util.function.Supplier<T> awaiter) {
         try {
-            return runtime.awaitAndCancel(task, timeout);
+            T result = awaiter.get();
+            observedTasks.add(task);
+            return result;
+        } catch (RuntimeException | Error e) {
+            // A waiting-thread timeout/interruption does not consume a task failure.
+            if (task.state() == java.util.concurrent.Future.State.FAILED) {
+                Throwable cause = task.exceptionNow();
+                if (e == cause || (e instanceof AsyncExecutionException && e.getCause() == cause)) {
+                    observedTasks.add(task);
+                }
+            } else if (task.isCancelled() && e instanceof CancellationException) {
+                observedTasks.add(task);
+            }
+            throw e;
         } finally {
-            if (task.isDone() && task.runnerTerminated.getCount() == 0) {
+            if (observedTasks.contains(task) && task.runnerTerminated.getCount() == 0) {
                 tasks.remove(task);
+                observedTasks.remove(task);
             }
         }
     }
@@ -199,7 +206,9 @@ public final class AsyncScope implements AutoCloseable {
 
     /**
      * Closes this scope, cancelling all unfinished child tasks and waiting for
-     * their runners to actually terminate before returning.
+     * their runners to actually terminate before returning. Outcomes consumed through
+     * this scope's await/combinator methods are not reported again; unfinished runners
+     * remain owned until cleanup completes. Unobserved child failures are still reported.
      *
      * <p>Cancellation is cooperative: a child that ignores interruption keeps
      * {@code close()} blocked until it finishes. Concurrent callers wait for the
@@ -258,7 +267,9 @@ public final class AsyncScope implements AutoCloseable {
                 continue;
             }
             try {
-                task.await();
+                if (!observedTasks.contains(task)) {
+                    task.await();
+                }
             } catch (CancellationException ce) {
                 if (!task.isCancelled()) {
                     if (primaryException == null) {
@@ -295,6 +306,7 @@ public final class AsyncScope implements AutoCloseable {
         try {
             state = ScopeState.CLOSED;
             tasks.clear();
+            observedTasks.clear();
         } finally {
             closeLatch.countDown();
             lock.unlock();
@@ -319,12 +331,15 @@ public final class AsyncScope implements AutoCloseable {
      * Awaits all tasks. If any task fails or is cancelled, it immediately fails-fast
      * and cancels all other tasks in the collection.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param inputTasks the tasks collection
      * @return the list of results in the same order as the inputs
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> List<T> all(Collection<Async<? extends T>> inputTasks) {
+    public <T> List<T> all(Collection<? extends Async<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.all(inputTasks);
@@ -334,15 +349,18 @@ public final class AsyncScope implements AutoCloseable {
     }
 
     /**
-     * Returns the result of the first task that succeeds. If all tasks fail,
+     * Returns the result of the first task that succeeds and cancels the remaining tasks. If all tasks fail,
      * throws an {@link AggregateException} containing all failures.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
      *
      * @param <T> the task result type
      * @param inputTasks the tasks collection
      * @return the first successful result
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> T any(Collection<Async<? extends T>> inputTasks) {
+    public <T> T any(Collection<? extends Async<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.any(inputTasks);
@@ -355,12 +373,15 @@ public final class AsyncScope implements AutoCloseable {
      * Returns the result/exception of the first task that completes (succeeds,
      * fails, or cancels), and cancels all other tasks.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param inputTasks the tasks collection
      * @return the result of the first completed task
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> T race(Collection<Async<? extends T>> inputTasks) {
+    public <T> T race(Collection<? extends Async<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.race(inputTasks);
@@ -370,18 +391,33 @@ public final class AsyncScope implements AutoCloseable {
     }
 
     /**
-     * Awaits all tasks to settle (succeed, fail, or cancel) without throwing exceptions,
-     * returning the inputs.
+     * Awaits all task outcomes without rethrowing task failures (wait interruption still throws),
+     * returning an immutable snapshot of the task handles in input iteration order.
      *
      * @param <T> the task result type
      * @param inputTasks the tasks collection
-     * @return the input collection of tasks after all have completed
+     * @return an immutable snapshot of settled task handles
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> Collection<Async<? extends T>> allSettled(Collection<Async<? extends T>> inputTasks) {
+    public <T> Collection<Async<? extends T>> allSettled(Collection<? extends Async<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.allSettled(inputTasks);
+        } finally {
+            cleanSettledTasks(inputTasks);
+        }
+    }
+
+    /**
+     * Awaits immutable outcome snapshots of this scope's children.
+     * @param <T> result type
+     * @param inputTasks tasks owned by this scope
+     * @return outcomes in input iteration order
+     */
+    public <T> List<AsyncOutcome<T>> settledResults(Collection<? extends Async<? extends T>> inputTasks) {
+        verifyScopeOwnership(inputTasks);
+        try {
+            return runtime.settledResults(inputTasks);
         } finally {
             cleanSettledTasks(inputTasks);
         }
@@ -401,8 +437,12 @@ public final class AsyncScope implements AutoCloseable {
             return;
         }
         for (Async<?> task : inputTasks) {
-            if (task.isDone() && task.runnerTerminated.getCount() == 0) {
-                tasks.remove(task);
+            if (task.isDone()) {
+                observedTasks.add(task);
+                if (task.runnerTerminated.getCount() == 0) {
+                    tasks.remove(task);
+                    observedTasks.remove(task);
+                }
             }
         }
     }

@@ -258,6 +258,23 @@ public final class AsyncRuntime implements AutoCloseable {
     }
 
     /**
+     * Runs an operation in an automatically closed scope using this runtime's configuration.
+     * @param <T> result type
+     * @param operation scoped operation
+     * @return the operation result
+     */
+    public <T> T scoped(ScopedOperation<T> operation) {
+        Objects.requireNonNull(operation, "operation");
+        try (AsyncScope scope = scope()) {
+            return operation.run(scope);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AsyncExecutionException(e);
+        }
+    }
+
+    /**
      * Returns whether the runtime is shut down.
      *
      * @return {@code true} if shut down
@@ -337,11 +354,14 @@ public final class AsyncRuntime implements AutoCloseable {
      * Awaits all tasks. If any task fails or is cancelled, it immediately fails-fast
      * and cancels all other tasks in the collection.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the list of results in the same order as the inputs
      */
-    public <T> List<T> all(Collection<Async<? extends T>> tasks) {
+    public <T> List<T> all(Collection<? extends Async<? extends T>> tasks) {
         if (tasks == null) {
             throw new IllegalArgumentException("Tasks collection cannot be null");
         }
@@ -418,14 +438,17 @@ public final class AsyncRuntime implements AutoCloseable {
     }
 
     /**
-     * Returns the result of the first task that succeeds. If all tasks fail,
+     * Returns the result of the first task that succeeds and cancels the remaining tasks. If all tasks fail,
      * throws an {@link AggregateException} containing all failures.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
      *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the first successful result
      */
-    public <T> T any(Collection<Async<? extends T>> tasks) {
+    public <T> T any(Collection<? extends Async<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             throw new IllegalArgumentException("Tasks collection cannot be null or empty");
         }
@@ -488,11 +511,14 @@ public final class AsyncRuntime implements AutoCloseable {
      * Returns the result/exception of the first task that completes (succeeds,
      * fails, or cancels), and cancels all other tasks.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the result of the first completed task
      */
-    public <T> T race(Collection<Async<? extends T>> tasks) {
+    public <T> T race(Collection<? extends Async<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             throw new IllegalArgumentException("Tasks collection cannot be null or empty");
         }
@@ -527,14 +553,14 @@ public final class AsyncRuntime implements AutoCloseable {
     }
 
     /**
-     * Awaits all tasks to settle (succeed, fail, or cancel) without throwing exceptions,
-     * returning the inputs.
+     * Awaits all task outcomes without rethrowing task failures (wait interruption still throws),
+     * returning an immutable snapshot of the task handles in input iteration order.
      *
      * @param <T> the task result type
      * @param tasks the tasks collection
-     * @return the input collection of tasks after all have completed
+     * @return an immutable snapshot of settled task handles
      */
-    public <T> Collection<Async<? extends T>> allSettled(Collection<Async<? extends T>> tasks) {
+    public <T> Collection<Async<? extends T>> allSettled(Collection<? extends Async<? extends T>> tasks) {
         if (tasks == null) {
             throw new IllegalArgumentException("Tasks collection cannot be null");
         }
@@ -557,7 +583,28 @@ public final class AsyncRuntime implements AutoCloseable {
             throw new AsyncInterruptedException("Awaiting thread was interrupted", e);
         }
 
-        return tasks;
+        return List.copyOf(tasks);
+    }
+
+    /**
+     * Awaits settlement and returns immutable outcome snapshots in input iteration order.
+     * Task failures are values; interruption cancels the inputs and throws.
+     * @param <T> result type
+     * @param tasks tasks owned by this operation
+     * @return immutable success, failure, or cancellation outcomes
+     */
+    public <T> List<AsyncOutcome<T>> settledResults(Collection<? extends Async<? extends T>> tasks) {
+        Collection<Async<? extends T>> settled = allSettled(tasks);
+        List<AsyncOutcome<T>> outcomes = new java.util.ArrayList<>(settled.size());
+        for (Async<? extends T> task : settled) {
+            outcomes.add(switch (task.state()) {
+                case SUCCESS -> new AsyncOutcome.Success<>(task.resultNow());
+                case FAILED -> new AsyncOutcome.Failure<>(task.exceptionNow());
+                case CANCELLED -> new AsyncOutcome.Cancelled<>();
+                case RUNNING -> throw new IllegalStateException("Task has not settled");
+            });
+        }
+        return List.copyOf(outcomes);
     }
 
     static void cancelAll(Collection<? extends Async<?>> tasks) {
@@ -614,7 +661,9 @@ public final class AsyncRuntime implements AutoCloseable {
         }
 
         /**
-         * Sets the uncaught exception handler for virtual threads.
+         * Sets the handler for uncaught thread infrastructure failures in the default launcher.
+         * Ordinary task/decorator failures are captured by the future and reported by await/get;
+         * they do not reach this handler. A custom executor controls its own thread handlers.
          *
          * @param handler the handler
          * @return this builder

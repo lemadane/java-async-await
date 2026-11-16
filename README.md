@@ -103,7 +103,7 @@ Here is the master quick-reference list of all public APIs provided by `vt.async
 | `task.lifecycleState()` | Returns internal `Async.State` (`CREATED`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`). | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.state()` | Overrides JDK `Future.state()`. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.cancel()` / `task.cancel(boolean)` | Cancels execution and interrupts virtual thread. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
-| `task.isRunning()` | Returns `true` if thread is currently running. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
+| `task.isRunning()` | Reports logical running status; false after cancellation. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.isVirtualThread()` | Returns `true` if executing on a virtual thread. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.name()` | Returns logical name of task. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 
@@ -349,7 +349,7 @@ This section provides a complete reference of all API functions, their purpose, 
   ```
 
 #### `VT.allSettled(Collection<Async<T>>)`
-* **Description**: Awaits all tasks to complete (whether success, failure, or cancellation) without throwing exceptions, returning the settled task instances.
+* **Description**: Awaits all task outcomes and returns an immutable snapshot of the task handles. Task failures do not throw; interruption of the waiting thread still throws and cancels the inputs.
 * **Use Case**: Bulk processing or audit logging where individual failures should be inspected rather than aborting.
 * **Code Example**:
   ```java
@@ -394,7 +394,7 @@ This section provides a complete reference of all API functions, their purpose, 
   boolean cancelled = task.cancel(true);
   ```
 
-#### `task.isRunning()` / `task.isVirtualThread()` / `task.name()`
+#### `task.isRunning()` / `task.isExecuting()` / `task.isVirtualThread()` / `task.name()`
 * **Description**: Diagnostic helpers to inspect running state, virtual thread backing, and task name.
 * **Code Example**:
   ```java
@@ -465,6 +465,58 @@ Tasks can be cancelled, which transitions their state to `CANCELLED` and interru
 Async<Customer> task = async(() -> customerService.findRequired(id));
 boolean cancelled = task.cancel(true); // returns true if transitioned to CANCELLED
 ```
+
+### Completion, deadlines, and ownership
+
+- `get()` and `get(timeout, unit)` follow `Future` result semantics and do not wait for callbacks.
+- `await()` waits for the result and listeners registered before completion publication,
+  including on failure and cancellation. A listener awaiting its own task skips the
+  listener wait to avoid waiting for itself.
+- `await(Duration)` uses one budget for the result and listener waits. It can time out
+  while `isDone()` is true, without changing the task outcome. A later await can still
+  retrieve it. Awaiters never take over callback dispatch.
+- Pre-publication callbacks run on the completion publisher (normally the worker;
+  cancellation or submission rejection can publish on the caller). Later callbacks run
+  immediately on the registering thread, can overlap earlier callbacks, and are not
+  included in another caller's await guarantee. Keep callbacks short and avoid cyclic waits.
+- `awaitAndCancel` requests cancellation on timeout. Cancellation is cooperative and
+  its synchronous callbacks may add cleanup time; the timeout bounds waiting, not cleanup.
+- `isRunning()` describes logical task state. `isExecuting()` reports a runner that has
+  started but not exited, including after cancellation and during listener dispatch.
+- A scope remembers outcomes consumed through its await/combinator methods and does not
+  report those failures again from `close()`. It still joins their runners. A timeout or
+  wait interruption does not consume a business failure. Unobserved child failures can
+  still be reported at close.
+- `all`, `any`, and `race` assume ownership of their inputs: `all` cancels siblings on
+  failure; `any` and `race` cancel losers. Interruption cancels inputs for every combinator,
+  including `allSettled` and `settledResults`. Sharing those tasks with other workflows
+  also exposes those workflows to cancellation.
+- `uncaughtExceptionHandler` handles thread infrastructure failures for the default
+  launcher. Task and decorator failures are captured in the future and retrieved through
+  await/get. Custom executors own their thread handlers.
+
+Use `runtime.scoped(operation)` when the scope must use a configured runtime's executor
+and decorators. `VT.scoped(operation)` uses the default runtime.
+
+For immutable outcome snapshots, use `VT.settledResults(tasks)`,
+`runtime.settledResults(tasks)`, or `scope.settledResults(tasks)`:
+
+```java
+List<Async<String>> tasks = List.of(VT.async(() -> "paid"));
+List<AsyncOutcome<String>> outcomes = VT.settledResults(tasks);
+for (AsyncOutcome<String> outcome : outcomes) {
+    switch (outcome) {
+        case AsyncOutcome.Success<String> success -> System.out.println(success.value());
+        case AsyncOutcome.Failure<String> failure -> System.out.println(failure.cause());
+        case AsyncOutcome.Cancelled<String> cancelled -> System.out.println("cancelled");
+    }
+}
+```
+
+The list and outcome records are immutable; result values and failure causes are retained
+by reference. `allSettled` remains available for callers needing task handles, but its
+returned collection is now an immutable snapshot rather than the original collection.
+All combinators accept ordinary `List<Async<T>>` variables.
 
 ### Async State & Lifecycle
 
@@ -714,13 +766,39 @@ concurrency without relying on sleep-based timing.
 | `VT`, `AsyncRuntime`, `AsyncScope` submissions and awaits | Parallel checkout, callable/runnable overloads, names, results, failures, deadlines, and interrupted requests |
 | `all`, `any`, `race`, `allSettled` on all three facades | Success/failure/cancellation matrix, fail-fast sibling cancellation, fallback, mixed audit outcomes, interruption, and invalid inputs |
 | `Async` and `Future` methods | Lazy exports, callbacks, lifecycle inspection, repeat start, timed/untimed retrieval, immediate results/errors, and cancellation before dispatch |
-| Scope lifecycle and `VT.scoped` | Request cleanup after business failures, checked exception translation, ownership rejection, cancellation, and repeated close |
+| Scope lifecycle, `VT.scoped`, and `runtime.scoped` | Request cleanup after business failures, checked exception translation, ownership rejection, cancellation, and repeated close |
 | Runtime builder and lifecycle | Named workers, custom executors, queued work at shutdown, executor ownership, deferred submission, and rejection |
 | `AsyncDecorator` composition | Trace propagation, ordering, identity, setup/cleanup failures, and preserved business exceptions |
 | Spring auto-configuration and decorators | Concurrent customer isolation, locale/MDC/security propagation, opt-in request attributes, reused-worker restoration, and application shutdown |
 
+`ApiContractEndToEndTest` runs in the separate Java consumer module against the library dependency.
+It covers blocked completion listeners for success/failure/cancellation, timed versus
+result-only waits, callback threads, handled scope failures while a runner is finishing,
+unobserved failures after listener timeouts, typed combinator inputs, shared-task
+cancellation across requests, physical execution after cancellation, configured checkout
+error handling, and immutable mixed-outcome batch responses.
+
 The suites cover these explicit contracts, not every possible thread interleaving;
 `stressTest` separately exercises concurrency races.
+
+Measure line and branch coverage across the library, Spring support, and examples:
+```bash
+./gradlew jacocoAggregateReport
+```
+
+This command runs all unit, application E2E, and stress test tasks and merges their
+JaCoCo execution data. E2E coverage of library code is included, even when the tests
+live in a consumer module. Repeated execution of a scenario does not double-count
+covered lines or branches. Benchmark harnesses are excluded from the report.
+
+- HTML: `build/reports/jacoco/aggregate/html/index.html`
+- XML: `build/reports/jacoco/aggregate/coverage.xml`
+- Per-module reports: `./gradlew jacocoTestReport` (each module's own test execution)
+
+CI generates and uploads a separate coverage artifact for Java 21 and Java 25.
+Coverage is measured without a minimum-percentage gate; uncovered branches remain
+visible rather than being excluded to increase the score. JaCoCo 0.8.14 supports the
+[Java 25 CI runtime](https://www.jacoco.org/jacoco/trunk/doc/changes.html).
 
 Run stress tests:
 ```bash

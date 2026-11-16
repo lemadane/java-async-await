@@ -69,3 +69,23 @@ The Spring Boot version is now marked as `compileOnly` inside the autoconfigure 
 
 ### Migration Action
 Make sure your application specifies a compatible Spring Boot version (e.g. via parent POM or BOM plugins), as the library starter will no longer force `3.3.5`.
+
+## Completion and scope contracts
+
+`await()` now waits for pre-publication completion listeners for failed and cancelled
+outcomes as well as successful ones. Use `get()` when only the future result is needed.
+Timed awaits bound both result and listener waiting; they can time out after the result
+is available. Callbacks registered after publication run immediately on their registering
+thread and are outside that await guarantee.
+
+Scope await/combinator calls consume their reported outcomes. `close()` still joins
+unfinished runners but does not repeat those failures. A timeout or awaiting-thread
+interruption does not consume a task's business failure.
+
+`allSettled` now returns an immutable snapshot. Replace code relying on collection identity
+or mutating that result. Use `new ArrayList<>(result)` if a mutable copy is needed.
+For value-oriented batch processing, use `settledResults` and the `AsyncOutcome` records.
+
+`isRunning()` is logical state; use `isExecuting()` when checking whether a cancelled
+operation is still physically executing. `runtime.scoped(...)` is the configured-runtime
+counterpart of `VT.scoped(...)`.

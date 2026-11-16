@@ -16,6 +16,21 @@ allprojects {
 // Java and JavaCompile configuration
 allprojects {
     apply plugin: 'java'
+    apply plugin: 'jacoco'
+
+    jacoco {
+        // Supports both JDKs exercised by CI (21 and 25).
+        toolVersion = '0.8.14'
+    }
+
+    tasks.named('jacocoTestReport', JacocoReport) {
+        dependsOn tasks.withType(Test)
+        executionData.from(tasks.withType(Test).collect { it.jacoco.destinationFile })
+        reports {
+            html.required = true
+            xml.required = true
+        }
+    }
     
     java {
         toolchain {
@@ -177,4 +192,23 @@ tasks.register('e2eTest') {
     description = 'Runs Java and Spring application end-to-end scenarios.'
     group = 'verification'
     dependsOn ':examples:vt-async-await-java:e2eTest', ':vt-async-await-spring-boot-autoconfigure:e2eTest'
+}
+
+// Merge execution data across modules so consumer tests contribute to library coverage.
+// Benchmark harnesses are not shipped application/library code and are excluded.
+def coverageProjects = allprojects.findAll { it.path != ':benchmarks' }
+tasks.register('jacocoAggregateReport', JacocoReport) {
+    description = 'Runs all test suites and reports combined line and branch coverage.'
+    group = 'verification'
+    coverageProjects.each { coveredProject ->
+        dependsOn coveredProject.tasks.withType(Test)
+        executionData.from(coveredProject.tasks.withType(Test).collect { it.jacoco.destinationFile })
+        sourceSets coveredProject.sourceSets.main
+    }
+    reports {
+        html.required = true
+        html.outputLocation = layout.buildDirectory.dir('reports/jacoco/aggregate/html')
+        xml.required = true
+        xml.outputLocation = layout.buildDirectory.file('reports/jacoco/aggregate/coverage.xml')
+    }
 }

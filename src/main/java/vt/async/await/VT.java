@@ -1,7 +1,6 @@
 package vt.async.await;
 
 import java.time.Duration;
-import java.util.Objects;
 import java.util.concurrent.Callable;
 
 /**
@@ -125,37 +124,36 @@ public final class VT {
      * @return the result of the operation
      */
     public static <T> T scoped(ScopedOperation<T> operation) {
-        Objects.requireNonNull(operation, "operation");
-        try (AsyncScope scope = scope()) {
-            return operation.run(scope);
-        } catch (RuntimeException | Error e) {
-            throw e;
-        } catch (Exception e) {
-            throw new AsyncExecutionException(e);
-        }
+        return DEFAULT_RUNTIME.scoped(operation);
     }
 
     /**
      * Awaits all tasks. If any task fails or is cancelled, it immediately fails-fast
      * and cancels all other tasks in the collection.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the list of results in the same order as the inputs
      */
-    public static <T> java.util.List<T> all(java.util.Collection<Async<? extends T>> tasks) {
+    public static <T> java.util.List<T> all(java.util.Collection<? extends Async<? extends T>> tasks) {
         return DEFAULT_RUNTIME.all(tasks);
     }
 
     /**
-     * Returns the result of the first task that succeeds. If all tasks fail,
+     * Returns the result of the first task that succeeds and cancels the remaining tasks. If all tasks fail,
      * throws an {@link AggregateException} containing all failures.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
      *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the first successful result
      */
-    public static <T> T any(java.util.Collection<Async<? extends T>> tasks) {
+    public static <T> T any(java.util.Collection<? extends Async<? extends T>> tasks) {
         return DEFAULT_RUNTIME.any(tasks);
     }
 
@@ -163,23 +161,37 @@ public final class VT {
      * Returns the result/exception of the first task that completes (succeeds,
      * fails, or cancels), and cancels all other tasks.
      *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared task. Interruption of the awaiting thread cancels all inputs.
+     *
      * @param <T> the task result type
      * @param tasks the tasks collection
      * @return the result of the first completed task
      */
-    public static <T> T race(java.util.Collection<Async<? extends T>> tasks) {
+    public static <T> T race(java.util.Collection<? extends Async<? extends T>> tasks) {
         return DEFAULT_RUNTIME.race(tasks);
     }
 
     /**
-     * Awaits all tasks to settle (succeed, fail, or cancel) without throwing exceptions,
-     * returning the inputs.
+     * Awaits all task outcomes without rethrowing task failures (wait interruption still throws),
+     * returning an immutable snapshot of the task handles in input iteration order.
      *
      * @param <T> the task result type
      * @param tasks the tasks collection
-     * @return the input collection of tasks after all have completed
+     * @return an immutable snapshot of settled task handles
      */
-    public static <T> java.util.Collection<Async<? extends T>> allSettled(java.util.Collection<Async<? extends T>> tasks) {
+    public static <T> java.util.Collection<Async<? extends T>> allSettled(java.util.Collection<? extends Async<? extends T>> tasks) {
         return DEFAULT_RUNTIME.allSettled(tasks);
     }
+    /**
+     * Awaits immutable outcome snapshots, cancelling inputs on wait interruption.
+     * @param <T> result type
+     * @param tasks tasks owned by this operation
+     * @return outcomes in input iteration order
+     */
+    public static <T> java.util.List<AsyncOutcome<T>> settledResults(
+            java.util.Collection<? extends Async<? extends T>> tasks) {
+        return DEFAULT_RUNTIME.settledResults(tasks);
+    }
+
 }
