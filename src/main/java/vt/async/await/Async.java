@@ -5,7 +5,6 @@ import vt.async.await.internal.ExceptionSupport;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
@@ -17,34 +16,40 @@ import java.util.concurrent.TimeoutException;
  *
  * @param <T> the result type
  */
-public final class AsyncTask<T> implements Future<T> {
+public final class Async<T> implements Future<T> {
+
+    static final System.Logger LOGGER = System.getLogger(Async.class.getName());
 
     /**
      * Internal lifecycle states of a task.
      */
     public enum State {
-        /** AsyncTask has been created but not yet started. */
+        /** Async has been created but not yet started. */
         CREATED,
-        /** AsyncTask is currently running. */
+        /** Async is currently running. */
         RUNNING,
-        /** AsyncTask finished successfully. */
+        /** Async finished successfully. */
         SUCCESS,
-        /** AsyncTask finished with an error. */
+        /** Async finished with an error. */
         FAILED,
-        /** AsyncTask was cancelled before or during execution. */
+        /** Async was cancelled before or during execution. */
         CANCELLED
     }
 
-    private final String name;
-    private final ManagedFutureTask<T> futureTask;
-    private volatile Thread executingThread;
-    private final Runnable startAction;
+    final String name;
+    final ManagedFutureTask<T> futureTask;
+    volatile Thread executingThread;
+    final Runnable startAction;
 
-    private final java.util.concurrent.CopyOnWriteArrayList<Runnable> completionListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final java.util.concurrent.locks.ReentrantLock stateLock = new java.util.concurrent.locks.ReentrantLock();
-    private final java.util.concurrent.atomic.AtomicBoolean completionPublished = new java.util.concurrent.atomic.AtomicBoolean(false);
-    private volatile State state = State.CREATED;
-    private volatile long ownerScopeId = -1L;
+    final java.util.concurrent.CopyOnWriteArrayList<Runnable> completionListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+    final java.util.concurrent.locks.ReentrantLock stateLock = new java.util.concurrent.locks.ReentrantLock();
+    final java.util.concurrent.atomic.AtomicBoolean completionPublished = new java.util.concurrent.atomic.AtomicBoolean(false);
+    final java.util.concurrent.CountDownLatch listenerDispatchDone = new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.CountDownLatch runnerTerminated = new java.util.concurrent.CountDownLatch(1);
+    volatile boolean runnerStarted = false;
+    volatile Thread listenerDispatchThread;
+    volatile State state = State.CREATED;
+    volatile long ownerScopeId = -1L;
 
     void setOwnerScopeId(long ownerScopeId) {
         this.ownerScopeId = ownerScopeId;
@@ -54,10 +59,9 @@ public final class AsyncTask<T> implements Future<T> {
         return ownerScopeId;
     }
 
-    AsyncTask(String name, Callable<T> callable, Thread executingThread, java.util.function.Function<AsyncTask<T>, Runnable> startActionFactory) {
+    Async(String name, Callable<T> callable, java.util.function.Function<Async<T>, Runnable> startActionFactory) {
         this.name = name != null && !name.isBlank() ? name : "anonymous";
         this.futureTask = new ManagedFutureTask<>(callable, this);
-        this.executingThread = executingThread;
         this.startAction = Objects.requireNonNull(startActionFactory.apply(this), "startAction");
     }
 
@@ -69,7 +73,7 @@ public final class AsyncTask<T> implements Future<T> {
         return futureTask;
     }
 
-    private void notifyListeners() {
+    void notifyListeners() {
         java.util.List<Runnable> copy;
         stateLock.lock();
         try {
@@ -83,7 +87,8 @@ public final class AsyncTask<T> implements Future<T> {
             try {
                 listener.run();
             } catch (Throwable t) {
-                // Ignore listener exceptions to avoid propagating to executor thread
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "Exception thrown by completion listener of task '" + name + "'", t);
             }
         }
     }
@@ -115,7 +120,8 @@ public final class AsyncTask<T> implements Future<T> {
             try {
                 listener.run();
             } catch (Throwable t) {
-                // Ignore listener exceptions
+                LOGGER.log(System.Logger.Level.WARNING,
+                        "Exception thrown by completion listener of task '" + name + "'", t);
             }
         }
     }
@@ -128,9 +134,8 @@ public final class AsyncTask<T> implements Future<T> {
     public State lifecycleState() {
         stateLock.lock();
         try {
-            if (state == State.CREATED) {
-                return State.CREATED;
-            }
+            // Consult the authoritative future state first so queries never
+            // contradict isDone() during the completion-publication window.
             if (futureTask.isCancelled()) {
                 return State.CANCELLED;
             }
@@ -158,9 +163,6 @@ public final class AsyncTask<T> implements Future<T> {
     public java.util.concurrent.Future.State state() {
         stateLock.lock();
         try {
-            if (state == State.CREATED) {
-                return java.util.concurrent.Future.State.RUNNING;
-            }
             if (futureTask.isCancelled()) {
                 return java.util.concurrent.Future.State.CANCELLED;
             }
@@ -175,16 +177,31 @@ public final class AsyncTask<T> implements Future<T> {
 
     /**
      * Starts execution of the task's thread if it is in the CREATED state.
+     *
+     * <p>If submission fails (e.g. the executor rejects the task), the task
+     * transitions to FAILED and the exception is rethrown to the caller.
      */
     public void start() {
+        boolean shouldStart = false;
         stateLock.lock();
         try {
             if (state == State.CREATED) {
                 state = State.RUNNING;
-                startAction.run();
+                shouldStart = true;
             }
         } finally {
             stateLock.unlock();
+        }
+        if (!shouldStart) {
+            return;
+        }
+        try {
+            startAction.run();
+        } catch (RuntimeException | Error e) {
+            // Ensure awaiters unblock instead of hanging on a task that never ran.
+            futureTask.fail(e);
+            runnerTerminated.countDown();
+            throw e;
         }
     }
 
@@ -204,11 +221,72 @@ public final class AsyncTask<T> implements Future<T> {
         }
 
         if (transitioned) {
-            notifyListeners();
+            listenerDispatchThread = Thread.currentThread();
+            try {
+                notifyListeners();
+            } finally {
+                listenerDispatchThread = null;
+                listenerDispatchDone.countDown();
+            }
         }
     }
 
-    private State determineTerminalState(ManagedFutureTask<T> future) {
+    /**
+     * Waits until listener dispatch for this task has finished, unless called
+     * from the thread currently performing the dispatch (e.g. a listener that
+     * awaits its own task).
+     */
+    void awaitListenerDispatch() {
+        if (listenerDispatchDone.getCount() == 0 || listenerDispatchThread == Thread.currentThread()) {
+            return;
+        }
+        try {
+            listenerDispatchDone.await();
+        } catch (InterruptedException e) {
+            throw ExceptionSupport.handleInterrupted(e);
+        }
+    }
+
+    /**
+     * Waits until the physical runner of this task has terminated (its thread
+     * has exited the FutureTask run), not merely until the task is marked done.
+     * Returns immediately for tasks that were never started.
+     */
+    void awaitRunnerTermination() {
+        stateLock.lock();
+        try {
+            if (state == State.CREATED) {
+                return;
+            }
+        } finally {
+            stateLock.unlock();
+        }
+        // If the future is already done but the runner never started, the
+        // runner body can never execute (e.g. cancelled before start) — there
+        // is nothing physical to join.
+        if (!runnerStarted && futureTask.isDone()) {
+            return;
+        }
+        try {
+            runnerTerminated.await();
+        } catch (InterruptedException e) {
+            throw ExceptionSupport.handleInterrupted(e);
+        }
+    }
+
+    /**
+     * Marks the runner as terminated without it ever having run, e.g. when
+     * submission failed or an executor discarded the runner.
+     */
+    void abandonRunner() {
+        runnerTerminated.countDown();
+    }
+
+    boolean isRunnerStarted() {
+        return runnerStarted;
+    }
+
+    State determineTerminalState(ManagedFutureTask<T> future) {
         if (future.isCancelled()) {
             return State.CANCELLED;
         }
@@ -241,8 +319,8 @@ public final class AsyncTask<T> implements Future<T> {
      *
      * @return the result of the task
      * @throws RuntimeException if the task threw an unchecked exception or was cancelled
-     * @throws AsyncTaskExecutionException if the task threw a checked exception
-     * @throws AsyncTaskInterruptedException if the awaiting thread was interrupted
+     * @throws AsyncExecutionException if the task threw a checked exception
+     * @throws AsyncInterruptedException if the awaiting thread was interrupted
      */
     public T await() {
         try {
@@ -250,6 +328,7 @@ public final class AsyncTask<T> implements Future<T> {
             if (!completionPublished.get()) {
                 completeFromFuture(futureTask);
             }
+            awaitListenerDispatch();
             return result;
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
@@ -266,10 +345,10 @@ public final class AsyncTask<T> implements Future<T> {
      *
      * @param timeout the maximum duration to wait
      * @return the result of the task
-     * @throws AsyncTaskTimeoutException if the task did not complete within the timeout
+     * @throws AsyncTimeoutException if the task did not complete within the timeout
      * @throws RuntimeException if the task threw an unchecked exception or was cancelled
-     * @throws AsyncTaskExecutionException if the task threw a checked exception
-     * @throws AsyncTaskInterruptedException if the awaiting thread was interrupted
+     * @throws AsyncExecutionException if the task threw a checked exception
+     * @throws AsyncInterruptedException if the awaiting thread was interrupted
      */
     public T await(Duration timeout) {
         long nanos = toNanosSafe(timeout);
@@ -278,6 +357,7 @@ public final class AsyncTask<T> implements Future<T> {
             if (!completionPublished.get()) {
                 completeFromFuture(futureTask);
             }
+            awaitListenerDispatch();
             return result;
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
@@ -287,11 +367,11 @@ public final class AsyncTask<T> implements Future<T> {
             }
             throw ExceptionSupport.unwrapAndRethrow(e);
         } catch (TimeoutException e) {
-            throw new AsyncTaskTimeoutException(name, timeout, e);
+            throw new AsyncTimeoutException(name, timeout, e);
         }
     }
 
-    private static long toNanosSafe(Duration duration) {
+    static long toNanosSafe(Duration duration) {
         Objects.requireNonNull(duration, "timeout duration");
         if (duration.isNegative()) {
             throw new IllegalArgumentException("Timeout duration must not be negative: " + duration);
@@ -386,11 +466,26 @@ public final class AsyncTask<T> implements Future<T> {
     }
 
     static final class ManagedFutureTask<T> extends FutureTask<T> {
-        private final AsyncTask<T> owner;
+        final Async<T> owner;
 
-        ManagedFutureTask(Callable<T> callable, AsyncTask<T> owner) {
+        ManagedFutureTask(Callable<T> callable, Async<T> owner) {
             super(callable);
             this.owner = owner;
+        }
+
+        @Override
+        public void run() {
+            owner.runnerStarted = true;
+            try {
+                super.run();
+            } finally {
+                owner.runnerTerminated.countDown();
+            }
+        }
+
+        /** Completes this task exceptionally, e.g. when submission failed. */
+        void fail(Throwable t) {
+            setException(t);
         }
 
         @Override

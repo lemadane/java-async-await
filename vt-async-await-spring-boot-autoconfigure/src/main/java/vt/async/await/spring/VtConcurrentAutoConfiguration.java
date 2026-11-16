@@ -1,7 +1,7 @@
 package vt.async.await.spring;
 
 import vt.async.await.AsyncRuntime;
-import vt.async.await.AsyncTaskDecorator;
+import vt.async.await.AsyncDecorator;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,7 +20,7 @@ import java.util.List;
 @ConditionalOnProperty(prefix = "vt.concurrent", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class VtConcurrentAutoConfiguration {
 
-    private static boolean isClassPresent(String className) {
+    static boolean isClassPresent(String className) {
         try {
             Class.forName(className, false, VtConcurrentAutoConfiguration.class.getClassLoader());
             return true;
@@ -29,10 +29,10 @@ public class VtConcurrentAutoConfiguration {
         }
     }
 
-    private static AsyncTaskDecorator loadDecorator(String decoratorClassName, String guardClassName) {
+    static AsyncDecorator loadDecorator(String decoratorClassName, String guardClassName) {
         if (isClassPresent(guardClassName)) {
             try {
-                return (AsyncTaskDecorator) Class.forName(decoratorClassName)
+                return (AsyncDecorator) Class.forName(decoratorClassName)
                         .getDeclaredConstructor()
                         .newInstance();
             } catch (Throwable t) {
@@ -45,15 +45,16 @@ public class VtConcurrentAutoConfiguration {
     /**
      * Composes all auto-configured AsyncTaskDecorators in deterministic order.
      *
+     * @param properties configuration properties
      * @return the composite task decorator
      */
     @Bean
-    @ConditionalOnMissingBean(AsyncTaskDecorator.class)
-    public AsyncTaskDecorator defaultAsyncTaskDecorator() {
-        List<AsyncTaskDecorator> decorators = new java.util.ArrayList<>();
+    @ConditionalOnMissingBean(AsyncDecorator.class)
+    public AsyncDecorator defaultAsyncTaskDecorator(VtConcurrentProperties properties) {
+        List<AsyncDecorator> decorators = new java.util.ArrayList<>();
 
         // 1. Locale context propagation
-        AsyncTaskDecorator locale = loadDecorator(
+        AsyncDecorator locale = loadDecorator(
                 "vt.async.await.spring.LocaleAsyncTaskDecorator",
                 "org.springframework.context.i18n.LocaleContextHolder");
         if (locale != null) {
@@ -61,23 +62,26 @@ public class VtConcurrentAutoConfiguration {
         }
 
         // 2. MDC context propagation
-        AsyncTaskDecorator mdc = loadDecorator(
+        AsyncDecorator mdc = loadDecorator(
                 "vt.async.await.spring.MdcAsyncTaskDecorator",
                 "org.slf4j.MDC");
         if (mdc != null) {
             decorators.add(mdc);
         }
 
-        // 3. Request context propagation
-        AsyncTaskDecorator request = loadDecorator(
-                "vt.async.await.spring.RequestContextAsyncTaskDecorator",
-                "org.springframework.web.context.request.RequestContextHolder");
-        if (request != null) {
-            decorators.add(request);
+        // 3. Request context propagation (opt-in: tasks that outlive the HTTP
+        // request may otherwise access recycled request objects)
+        if (properties.isPropagateRequestContext()) {
+            AsyncDecorator request = loadDecorator(
+                    "vt.async.await.spring.RequestContextAsyncTaskDecorator",
+                    "org.springframework.web.context.request.RequestContextHolder");
+            if (request != null) {
+                decorators.add(request);
+            }
         }
 
         // 4. Security context propagation
-        AsyncTaskDecorator security = loadDecorator(
+        AsyncDecorator security = loadDecorator(
                 "vt.async.await.spring.SecurityAsyncTaskDecorator",
                 "org.springframework.security.core.context.SecurityContextHolder");
         if (security != null) {
@@ -85,7 +89,7 @@ public class VtConcurrentAutoConfiguration {
         }
 
         if (decorators.isEmpty()) {
-            return AsyncTaskDecorator.identity();
+            return AsyncDecorator.identity();
         }
 
         return operation -> {
@@ -101,12 +105,12 @@ public class VtConcurrentAutoConfiguration {
      * Auto-configures an {@link AsyncRuntime} bean if no existing bean is present.
      *
      * @param properties configuration properties
-     * @param taskDecorator the resolved AsyncTaskDecorator (either custom or default composite)
+     * @param taskDecorator the resolved AsyncDecorator (either custom or default composite)
      * @return the configured AsyncRuntime bean
      */
     @Bean
     @ConditionalOnMissingBean(AsyncRuntime.class)
-    public AsyncRuntime asyncRuntime(VtConcurrentProperties properties, AsyncTaskDecorator taskDecorator) {
+    public AsyncRuntime asyncRuntime(VtConcurrentProperties properties, AsyncDecorator taskDecorator) {
         return AsyncRuntime.builder()
                 .threadNamePrefix(properties.getThreadNamePrefix())
                 .taskDecorator(taskDecorator)

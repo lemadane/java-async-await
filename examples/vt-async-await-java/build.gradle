@@ -24,3 +24,12 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// Also included in test; this task selects only application end-to-end workflows.
+tasks.register('e2eTest', Test) {
+    description = 'Runs public API application end-to-end scenarios.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'e2e' }
+}

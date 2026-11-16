@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **API Renamed**: `AsyncTask` → `Async`, `AsyncTaskScope` → `AsyncScope`, `AsyncTaskDecorator` → `AsyncDecorator`, `AsyncTaskExecutionException` → `AsyncExecutionException`.
+- **Security**: `SecurityAsyncTaskDecorator` now gives each task its own `SecurityContext` copy instead of sharing one mutable instance across concurrent tasks.
+- **Security**: Request attribute propagation is now opt-in via `vt.concurrent.propagate-request-context=true` (was on by default), because tasks that outlive the HTTP request may access recycled request objects.
+- The default uncaught exception handler and completion-listener failures are now logged via `System.Logger` instead of being silently swallowed.
+
+### Added
+- `AsyncRuntime.createUnstartedTask(String, Runnable)` overload.
+
+### Fixed
+- `all`/`any`/`race`/`allSettled` now cancel all participating tasks when the awaiting thread is interrupted, instead of orphaning them.
+- `Async.start()` no longer leaves the task stuck in `RUNNING` when submission fails; the task transitions to `FAILED` and awaiters unblock.
+- `Async.start()` no longer holds the state lock while submitting to the executor.
+- `AsyncScope.close()` now joins the physical runner threads of cancelled children, and concurrent `close()` callers wait for the first close to complete.
+- `AsyncRuntime.close()` cancels in-flight tasks (including executor-queued tasks discarded by `shutdownNow()`), so their awaiters unblock.
+- `await()` now returns only after registered `onComplete` listeners have run.
+- `lifecycleState()`/`state()` no longer transiently contradict the underlying future's terminal state.
+- Combinators validate null collections and null elements consistently.
+
 ## [0.1.0-beta.1] - 2026-07-28
 
 ### Added

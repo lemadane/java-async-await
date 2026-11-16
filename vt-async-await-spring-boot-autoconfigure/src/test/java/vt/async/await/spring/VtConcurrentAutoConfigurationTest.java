@@ -1,8 +1,8 @@
 package vt.async.await.spring;
 
 import vt.async.await.AsyncRuntime;
-import vt.async.await.AsyncTask;
-import vt.async.await.AsyncTaskDecorator;
+import vt.async.await.Async;
+import vt.async.await.AsyncDecorator;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class VtConcurrentAutoConfigurationTest {
 
-    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+    final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(VtConcurrentAutoConfiguration.class));
 
     @Test
@@ -21,7 +21,7 @@ class VtConcurrentAutoConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(AsyncRuntime.class);
             AsyncRuntime runtime = context.getBean(AsyncRuntime.class);
-            AsyncTask<String> task = runtime.async(() -> Thread.currentThread().getName());
+            Async<String> task = runtime.async(() -> Thread.currentThread().getName());
             assertThat(runtime.await(task)).startsWith("vt-task-");
         });
     }
@@ -33,7 +33,7 @@ class VtConcurrentAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(AsyncRuntime.class);
                     AsyncRuntime runtime = context.getBean(AsyncRuntime.class);
-                    AsyncTask<String> task = runtime.async(() -> Thread.currentThread().getName());
+                    Async<String> task = runtime.async(() -> Thread.currentThread().getName());
                     assertThat(runtime.await(task)).startsWith("custom-prefix-");
                 });
     }
@@ -45,7 +45,7 @@ class VtConcurrentAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(AsyncRuntime.class);
                     AsyncRuntime runtime = context.getBean(AsyncRuntime.class);
-                    AsyncTask<String> task = runtime.async(() -> CustomDecoratorConfiguration.TEST_VALUE.get());
+                    Async<String> task = runtime.async(() -> CustomDecoratorConfiguration.TEST_VALUE.get());
                     assertThat(runtime.await(task)).isEqualTo("decorated");
                 });
     }
@@ -74,7 +74,7 @@ class VtConcurrentAutoConfigurationTest {
         static final ThreadLocal<String> TEST_VALUE = new ThreadLocal<>();
 
         @Bean
-        AsyncTaskDecorator taskDecorator() {
+        AsyncDecorator taskDecorator() {
             return runnable -> () -> {
                 TEST_VALUE.set("decorated");
                 try {

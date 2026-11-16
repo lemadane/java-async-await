@@ -1,9 +1,8 @@
 package example;
 
-import vt.async.await.AggregateException;
 import vt.async.await.AsyncRuntime;
-import vt.async.await.AsyncTask;
-import vt.async.await.AsyncTaskScope;
+import vt.async.await.Async;
+import vt.async.await.AsyncScope;
 import vt.async.await.VT;
 
 import java.time.Duration;
@@ -26,14 +25,14 @@ public class JavaAsyncExample {
      * @return combined customer data
      */
     public static String loadCustomerData(String customerId) {
-        AsyncTask<String> profileTask = async("profile-task", () -> "Profile(" + customerId + ")");
-        AsyncTask<String> ordersTask = async("orders-task", () -> "Orders(" + customerId + ")");
+        Async<String> profileTask = async("profile-task", () -> "Profile(" + customerId + ")");
+        Async<String> ordersTask = async("orders-task", () -> "Orders(" + customerId + ")");
 
         return await(profileTask) + " + " + await(ordersTask);
     }
 
     /**
-     * Loads customer data within a custom AsyncRuntime and AsyncTaskScope.
+     * Loads customer data within a custom AsyncRuntime and AsyncScope.
      *
      * @param customerId the customer ID
      * @return combined customer data
@@ -43,9 +42,9 @@ public class JavaAsyncExample {
                 .threadNamePrefix("booking-task-")
                 .build();
 
-        try (AsyncTaskScope scope = customRuntime.scope()) {
-            AsyncTask<String> customerTask = scope.async("load-customer", () -> "Customer(" + customerId + ")");
-            AsyncTask<String> pointsTask = scope.async("load-points", () -> "Points(100)");
+        try (AsyncScope scope = customRuntime.scope()) {
+            Async<String> customerTask = scope.async("load-customer", () -> "Customer(" + customerId + ")");
+            Async<String> pointsTask = scope.async("load-points", () -> "Points(100)");
 
             return scope.await(customerTask) + " + " + scope.await(pointsTask);
         }
@@ -59,7 +58,7 @@ public class JavaAsyncExample {
      */
     public static String loadScopedLambda(String customerId) {
         return VT.scoped(scope -> {
-            AsyncTask<String> profileTask = scope.async("load-profile", () -> "Profile(" + customerId + ")");
+            Async<String> profileTask = scope.async("load-profile", () -> "Profile(" + customerId + ")");
             return scope.await(profileTask);
         });
     }
@@ -72,7 +71,7 @@ public class JavaAsyncExample {
      * @return profile string
      */
     public static String loadWithOnCompleteCallback(String customerId, Runnable callback) {
-        AsyncTask<String> task = async(() -> "Profile(" + customerId + ")");
+        Async<String> task = async(() -> "Profile(" + customerId + ")");
         task.onComplete(callback);
         return await(task);
     }
@@ -85,7 +84,7 @@ public class JavaAsyncExample {
      */
     public static String loadUnstartedTask(String customerId) {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        AsyncTask<String> unstarted = runtime.createUnstartedTask("lazy-task", () -> "LazyProfile(" + customerId + ")");
+        Async<String> unstarted = runtime.createUnstartedTask("lazy-task", () -> "LazyProfile(" + customerId + ")");
         unstarted.start();
         return runtime.await(unstarted);
     }
@@ -97,9 +96,9 @@ public class JavaAsyncExample {
      * @return list of results from all tasks
      */
     public static List<String> loadAllServices(String customerId) {
-        AsyncTask<String> p1 = async(() -> "Profile(" + customerId + ")");
-        AsyncTask<String> p2 = async(() -> "Orders(" + customerId + ")");
-        AsyncTask<String> p3 = async(() -> "Preferences(" + customerId + ")");
+        Async<String> p1 = async(() -> "Profile(" + customerId + ")");
+        Async<String> p2 = async(() -> "Orders(" + customerId + ")");
+        Async<String> p3 = async(() -> "Preferences(" + customerId + ")");
 
         return VT.all(Arrays.asList(p1, p2, p3));
     }
@@ -110,11 +109,11 @@ public class JavaAsyncExample {
      * @return the result of the winning task
      */
     public static String loadFastestProvider() {
-        AsyncTask<String> slow = async(() -> {
+        Async<String> slow = async(() -> {
             Thread.sleep(1000);
             return "Slow Provider";
         });
-        AsyncTask<String> fast = async(() -> "Fast Provider");
+        Async<String> fast = async(() -> "Fast Provider");
 
         return VT.race(Arrays.asList(slow, fast));
     }
@@ -125,10 +124,10 @@ public class JavaAsyncExample {
      * @return result of the first successful task
      */
     public static String loadAnyAvailableProvider() {
-        AsyncTask<String> failing = async(() -> {
+        Async<String> failing = async(() -> {
             throw new RuntimeException("Primary provider down");
         });
-        AsyncTask<String> backup = async(() -> "Backup Provider");
+        Async<String> backup = async(() -> "Backup Provider");
 
         return VT.any(Arrays.asList(failing, backup));
     }
@@ -138,12 +137,12 @@ public class JavaAsyncExample {
      *
      * @return collection of settled tasks
      */
-    public static Collection<AsyncTask<? extends String>> loadSettledSummary() {
-        AsyncTask<String> success = async(() -> "OK");
-        AsyncTask<String> fail = async(() -> {
+    public static Collection<Async<? extends String>> loadSettledSummary() {
+        Async<String> success = async(() -> "OK");
+        Async<String> fail = async(() -> {
             throw new IllegalStateException("Error");
         });
-        AsyncTask<String> cancelled = async(() -> {
+        Async<String> cancelled = async(() -> {
             Thread.sleep(5000);
             return "Never";
         });
@@ -160,7 +159,7 @@ public class JavaAsyncExample {
      * @return customer profile string
      */
     public static String loadWithStrictTimeout(String customerId, Duration timeout) {
-        AsyncTask<String> task = async(() -> "Profile(" + customerId + ")");
+        Async<String> task = async(() -> "Profile(" + customerId + ")");
         return VT.awaitAndCancel(task, timeout);
     }
 

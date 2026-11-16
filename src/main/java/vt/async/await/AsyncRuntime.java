@@ -9,7 +9,6 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -19,15 +18,18 @@ import java.util.concurrent.TimeUnit;
  */
 public final class AsyncRuntime implements AutoCloseable {
 
-    private final String threadNamePrefix;
-    private final AsyncTaskDecorator taskDecorator;
-    private final Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
-    private final VirtualThreadLauncher launcher;
-    private final ExecutorService executorService;
-    private final boolean ownsExecutor;
-    private volatile boolean shutdown = false;
+    static final System.Logger LOGGER = System.getLogger(AsyncRuntime.class.getName());
 
-    private AsyncRuntime(Builder builder) {
+    final String threadNamePrefix;
+    final AsyncDecorator taskDecorator;
+    final Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
+    final VirtualThreadLauncher launcher;
+    final ExecutorService executorService;
+    final boolean ownsExecutor;
+    final java.util.Set<Async<?>> liveTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    volatile boolean shutdown = false;
+
+    AsyncRuntime(Builder builder) {
         this.threadNamePrefix = builder.threadNamePrefix;
         this.taskDecorator = builder.taskDecorator;
         this.uncaughtExceptionHandler = builder.uncaughtExceptionHandler;
@@ -50,10 +52,10 @@ public final class AsyncRuntime implements AutoCloseable {
      *
      * @param <T> the result type
      * @param operation the operation to execute
-     * @return a AsyncTask representing the running operation
+     * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> AsyncTask<T> async(Callable<? extends T> operation) {
+    public <T> Async<T> async(Callable<? extends T> operation) {
         return async(null, operation);
     }
 
@@ -63,11 +65,11 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param <T> the result type
      * @param taskName logical name for the task
      * @param operation the operation to execute
-     * @return a AsyncTask representing the running operation
+     * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> AsyncTask<T> async(String taskName, Callable<? extends T> operation) {
-        AsyncTask<T> task = createUnstartedTask(taskName, operation);
+    public <T> Async<T> async(String taskName, Callable<? extends T> operation) {
+        Async<T> task = createUnstartedTask(taskName, operation);
         task.start();
         return task;
     }
@@ -78,10 +80,10 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param <T> the result type
      * @param taskName logical name for the task
      * @param operation the operation to execute
-     * @return an unstarted AsyncTask representing the operation
+     * @return an unstarted Async representing the operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> AsyncTask<T> createUnstartedTask(String taskName, Callable<? extends T> operation) {
+    public <T> Async<T> createUnstartedTask(String taskName, Callable<? extends T> operation) {
         ensureNotShutdown();
         Objects.requireNonNull(operation, "operation");
 
@@ -101,7 +103,7 @@ public final class AsyncRuntime implements AutoCloseable {
 
         OperationRunner runner = new OperationRunner();
         Runnable decoratedRunnable = taskDecorator.decorate(runner);
-        Objects.requireNonNull(decoratedRunnable, "AsyncTaskDecorator returned a null Runnable");
+        Objects.requireNonNull(decoratedRunnable, "AsyncDecorator returned a null Runnable");
 
         Callable<T> callable = () -> {
             Throwable setupOrCleanupException = null;
@@ -125,27 +127,48 @@ public final class AsyncRuntime implements AutoCloseable {
             return runner.value;
         };
 
-        AsyncTask<T> task;
+        Async<T> task;
         if (executorService != null) {
-            java.util.function.Function<AsyncTask<T>, Runnable> startActionFactory = (t) -> () -> {
+            java.util.function.Function<Async<T>, Runnable> startActionFactory = (t) -> () -> {
+                registerTask(t);
                 executorService.execute(() -> {
                     t.setExecutingThread(Thread.currentThread());
                     t.futureTask().run();
                 });
             };
-            task = new AsyncTask<>(taskName, callable, null, startActionFactory);
+            task = new Async<>(taskName, callable, startActionFactory);
         } else {
-            java.util.function.Function<AsyncTask<T>, Runnable> startActionFactory = (t) -> {
+            java.util.function.Function<Async<T>, Runnable> startActionFactory = (t) -> {
                 Thread thread = launcher.createUnstarted(taskName, t.futureTask());
                 t.setExecutingThread(thread);
-                return () -> thread.start();
+                return () -> {
+                    registerTask(t);
+                    thread.start();
+                };
             };
-            task = new AsyncTask<>(taskName, callable, null, startActionFactory);
+            task = new Async<>(taskName, callable, startActionFactory);
         }
+        task.onComplete(() -> liveTasks.remove(task));
         return task;
     }
 
-    private static void throwException(Throwable t) throws Exception {
+    /**
+     * Creates a runnable task in the CREATED (unstarted) state.
+     *
+     * @param taskName logical name for the task
+     * @param operation the operation to execute
+     * @return an unstarted Async representing the operation
+     * @throws IllegalStateException if the runtime is shut down
+     */
+    public Async<Void> createUnstartedTask(String taskName, Runnable operation) {
+        Objects.requireNonNull(operation, "operation");
+        return createUnstartedTask(taskName, () -> {
+            operation.run();
+            return null;
+        });
+    }
+
+    static void throwException(Throwable t) throws Exception {
         if (t instanceof Exception ex) {
             throw ex;
         }
@@ -159,10 +182,10 @@ public final class AsyncRuntime implements AutoCloseable {
      * Submits a runnable operation for immediate execution.
      *
      * @param operation the operation to execute
-     * @return a AsyncTask representing the running operation
+     * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public AsyncTask<Void> async(Runnable operation) {
+    public Async<Void> async(Runnable operation) {
         return async(null, operation);
     }
 
@@ -171,10 +194,10 @@ public final class AsyncRuntime implements AutoCloseable {
      *
      * @param taskName logical name for the task
      * @param operation the operation to execute
-     * @return a AsyncTask representing the running operation
+     * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public AsyncTask<Void> async(String taskName, Runnable operation) {
+    public Async<Void> async(String taskName, Runnable operation) {
         Objects.requireNonNull(operation, "operation");
         return async(taskName, () -> {
             operation.run();
@@ -189,7 +212,7 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param task the task to await
      * @return the result of the task
      */
-    public <T> T await(AsyncTask<T> task) {
+    public <T> T await(Async<T> task) {
         Objects.requireNonNull(task, "task");
         return task.await();
     }
@@ -202,7 +225,7 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param timeout maximum duration to wait
      * @return the result of the task
      */
-    public <T> T await(AsyncTask<T> task, Duration timeout) {
+    public <T> T await(Async<T> task, Duration timeout) {
         Objects.requireNonNull(task, "task");
         return task.await(timeout);
     }
@@ -215,23 +238,23 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param timeout maximum duration to wait
      * @return the result of the task
      */
-    public <T> T awaitAndCancel(AsyncTask<T> task, Duration timeout) {
+    public <T> T awaitAndCancel(Async<T> task, Duration timeout) {
         Objects.requireNonNull(task, "task");
         try {
             return await(task, timeout);
-        } catch (AsyncTaskTimeoutException e) {
+        } catch (AsyncTimeoutException e) {
             task.cancel(true);
             throw e;
         }
     }
 
     /**
-     * Creates a new structured {@link AsyncTaskScope} bound to this runtime.
+     * Creates a new structured {@link AsyncScope} bound to this runtime.
      *
-     * @return a new AsyncTaskScope
+     * @return a new AsyncScope
      */
-    public AsyncTaskScope scope() {
-        return new AsyncTaskScope(this);
+    public AsyncScope scope() {
+        return new AsyncScope(this);
     }
 
     /**
@@ -243,23 +266,68 @@ public final class AsyncRuntime implements AutoCloseable {
         return shutdown;
     }
 
+    /**
+     * Shuts down this runtime.
+     *
+     * <p>Any tasks still in flight are cancelled (interrupted) so that their
+     * awaiters unblock; tasks queued on an owned executor but never started are
+     * cancelled as well, even if {@code shutdownNow()} discards their runners.
+     * Cancellation is cooperative: a task that ignores interruption may keep
+     * running after close returns.
+     */
     @Override
     public void close() {
         shutdown = true;
+        for (Async<?> task : liveTasks) {
+            if (!task.isDone()) {
+                task.cancel(true);
+            }
+        }
         if (ownsExecutor && executorService != null) {
             executorService.shutdown();
             try {
                 if (!executorService.awaitTermination(5, TimeUnit.SECONDS)) {
                     executorService.shutdownNow();
+                    abandonDiscardedRunners();
                 }
             } catch (InterruptedException e) {
                 executorService.shutdownNow();
+                abandonDiscardedRunners();
                 Thread.currentThread().interrupt();
             }
         }
     }
 
-    private void ensureNotShutdown() {
+    /**
+     * Cancel live tasks and mark never-started runners as terminated so scope
+     * close and awaiters cannot hang on wrappers discarded by shutdownNow().
+     */
+    void abandonDiscardedRunners() {
+        for (Async<?> task : liveTasks) {
+            if (!task.isDone()) {
+                task.cancel(true);
+            }
+            if (!task.isRunnerStarted()) {
+                task.abandonRunner();
+            }
+        }
+    }
+
+    void registerTask(Async<?> task) {
+        liveTasks.add(task);
+        try {
+            ensureNotShutdown();
+        } catch (RuntimeException e) {
+            liveTasks.remove(task);
+            throw e;
+        }
+        // Cancellation may have published completion before registration.
+        if (task.isDone()) {
+            liveTasks.remove(task);
+        }
+    }
+
+    void ensureNotShutdown() {
         if (shutdown) {
             throw new IllegalStateException("AsyncRuntime is shut down");
         }
@@ -273,23 +341,27 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the list of results in the same order as the inputs
      */
-    public <T> List<T> all(Collection<AsyncTask<? extends T>> tasks) {
-        if (tasks == null || tasks.isEmpty()) {
+    public <T> List<T> all(Collection<Async<? extends T>> tasks) {
+        if (tasks == null) {
+            throw new IllegalArgumentException("Tasks collection cannot be null");
+        }
+        if (tasks.isEmpty()) {
             return java.util.Collections.emptyList();
         }
+        requireNonNullElements(tasks);
 
         CountDownLatch latch = new CountDownLatch(tasks.size());
         java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
 
-        for (AsyncTask<? extends T> task : tasks) {
+        for (Async<? extends T> task : tasks) {
             task.onComplete(() -> {
-                AsyncTask.State state = task.lifecycleState();
-                if (state == AsyncTask.State.FAILED) {
+                Async.State state = task.lifecycleState();
+                if (state == Async.State.FAILED) {
                     try {
                         task.await();
                     } catch (Throwable t) {
                         if (failure.compareAndSet(null, t)) {
-                            for (AsyncTask<? extends T> other : tasks) {
+                            for (Async<? extends T> other : tasks) {
                                 if (other != task) {
                                     other.cancel(true);
                                 }
@@ -300,10 +372,10 @@ public final class AsyncRuntime implements AutoCloseable {
                             }
                         }
                     }
-                } else if (state == AsyncTask.State.CANCELLED) {
-                    java.util.concurrent.CancellationException ce = new java.util.concurrent.CancellationException("AsyncTask " + task.name() + " was cancelled");
+                } else if (state == Async.State.CANCELLED) {
+                    java.util.concurrent.CancellationException ce = new java.util.concurrent.CancellationException("Async " + task.name() + " was cancelled");
                     if (failure.compareAndSet(null, ce)) {
-                        for (AsyncTask<? extends T> other : tasks) {
+                        for (Async<? extends T> other : tasks) {
                             if (other != task) {
                                 other.cancel(true);
                             }
@@ -322,8 +394,9 @@ public final class AsyncRuntime implements AutoCloseable {
         try {
             latch.await();
         } catch (InterruptedException e) {
+            cancelAll(tasks);
             Thread.currentThread().interrupt();
-            throw new AsyncTaskInterruptedException("Awaiting thread was interrupted", e);
+            throw new AsyncInterruptedException("Awaiting thread was interrupted", e);
         }
 
         Throwable t = failure.get();
@@ -334,11 +407,11 @@ public final class AsyncRuntime implements AutoCloseable {
             if (t instanceof Error error) {
                 throw error;
             }
-            throw new AsyncTaskExecutionException(t);
+            throw new AsyncExecutionException(t);
         }
 
         List<T> results = new java.util.ArrayList<>(tasks.size());
-        for (AsyncTask<? extends T> task : tasks) {
+        for (Async<? extends T> task : tasks) {
             results.add(task.await());
         }
         return results;
@@ -352,25 +425,26 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the first successful result
      */
-    public <T> T any(Collection<AsyncTask<? extends T>> tasks) {
+    public <T> T any(Collection<Async<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             throw new IllegalArgumentException("Tasks collection cannot be null or empty");
         }
+        requireNonNullElements(tasks);
 
         CountDownLatch latch = new CountDownLatch(tasks.size());
         java.util.concurrent.atomic.AtomicReference<T> successValue = new java.util.concurrent.atomic.AtomicReference<>();
         java.util.concurrent.atomic.AtomicBoolean hasSuccess = new java.util.concurrent.atomic.AtomicBoolean(false);
         java.util.List<Throwable> failures = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 
-        for (AsyncTask<? extends T> task : tasks) {
+        for (Async<? extends T> task : tasks) {
             task.onComplete(() -> {
-                AsyncTask.State state = task.lifecycleState();
-                if (state == AsyncTask.State.SUCCESS) {
+                Async.State state = task.lifecycleState();
+                if (state == Async.State.SUCCESS) {
                     try {
                         T value = task.await();
                         if (hasSuccess.compareAndSet(false, true)) {
                             successValue.set(value);
-                            for (AsyncTask<? extends T> other : tasks) {
+                            for (Async<? extends T> other : tasks) {
                                 if (other != task) {
                                     other.cancel(true);
                                 }
@@ -398,8 +472,9 @@ public final class AsyncRuntime implements AutoCloseable {
         try {
             latch.await();
         } catch (InterruptedException e) {
+            cancelAll(tasks);
             Thread.currentThread().interrupt();
-            throw new AsyncTaskInterruptedException("Awaiting thread was interrupted", e);
+            throw new AsyncInterruptedException("Awaiting thread was interrupted", e);
         }
 
         if (hasSuccess.get()) {
@@ -417,18 +492,19 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the result of the first completed task
      */
-    public <T> T race(Collection<AsyncTask<? extends T>> tasks) {
+    public <T> T race(Collection<Async<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             throw new IllegalArgumentException("Tasks collection cannot be null or empty");
         }
+        requireNonNullElements(tasks);
 
         CountDownLatch latch = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<AsyncTask<? extends T>> firstCompleted = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Async<? extends T>> firstCompleted = new java.util.concurrent.atomic.AtomicReference<>();
 
-        for (AsyncTask<? extends T> task : tasks) {
+        for (Async<? extends T> task : tasks) {
             task.onComplete(() -> {
                 if (firstCompleted.compareAndSet(null, task)) {
-                    for (AsyncTask<? extends T> other : tasks) {
+                    for (Async<? extends T> other : tasks) {
                         if (other != task) {
                             other.cancel(true);
                         }
@@ -441,11 +517,12 @@ public final class AsyncRuntime implements AutoCloseable {
         try {
             latch.await();
         } catch (InterruptedException e) {
+            cancelAll(tasks);
             Thread.currentThread().interrupt();
-            throw new AsyncTaskInterruptedException("Awaiting thread was interrupted", e);
+            throw new AsyncInterruptedException("Awaiting thread was interrupted", e);
         }
 
-        AsyncTask<? extends T> completed = firstCompleted.get();
+        Async<? extends T> completed = firstCompleted.get();
         return completed.await();
     }
 
@@ -457,25 +534,44 @@ public final class AsyncRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the input collection of tasks after all have completed
      */
-    public <T> Collection<AsyncTask<? extends T>> allSettled(Collection<AsyncTask<? extends T>> tasks) {
-        if (tasks == null || tasks.isEmpty()) {
+    public <T> Collection<Async<? extends T>> allSettled(Collection<Async<? extends T>> tasks) {
+        if (tasks == null) {
+            throw new IllegalArgumentException("Tasks collection cannot be null");
+        }
+        if (tasks.isEmpty()) {
             return java.util.Collections.emptyList();
         }
+        requireNonNullElements(tasks);
 
         CountDownLatch latch = new CountDownLatch(tasks.size());
 
-        for (AsyncTask<? extends T> task : tasks) {
+        for (Async<? extends T> task : tasks) {
             task.onComplete(latch::countDown);
         }
 
         try {
             latch.await();
         } catch (InterruptedException e) {
+            cancelAll(tasks);
             Thread.currentThread().interrupt();
-            throw new AsyncTaskInterruptedException("Awaiting thread was interrupted", e);
+            throw new AsyncInterruptedException("Awaiting thread was interrupted", e);
         }
 
         return tasks;
+    }
+
+    static void cancelAll(Collection<? extends Async<?>> tasks) {
+        for (Async<?> task : tasks) {
+            if (!task.isDone()) {
+                task.cancel(true);
+            }
+        }
+    }
+
+    static void requireNonNullElements(Collection<? extends Async<?>> tasks) {
+        for (Async<?> task : tasks) {
+            Objects.requireNonNull(task, "Tasks collection must not contain null elements");
+        }
     }
 
 
@@ -484,13 +580,15 @@ public final class AsyncRuntime implements AutoCloseable {
      * Builder for configuring and creating an {@link AsyncRuntime}.
      */
     public static final class Builder {
-        private String threadNamePrefix = "vt-task-";
-        private AsyncTaskDecorator taskDecorator = AsyncTaskDecorator.identity();
-        private Thread.UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) -> {};
-        private ExecutorService executorService;
-        private boolean ownsExecutor = false;
+        String threadNamePrefix = "vt-task-";
+        AsyncDecorator taskDecorator = AsyncDecorator.identity();
+        Thread.UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) ->
+                LOGGER.log(System.Logger.Level.ERROR,
+                        "Uncaught exception in async task thread '" + t.getName() + "'", e);
+        ExecutorService executorService;
+        boolean ownsExecutor = false;
 
-        private Builder() {
+        Builder() {
         }
 
         /**
@@ -510,7 +608,7 @@ public final class AsyncRuntime implements AutoCloseable {
          * @param decorator the decorator
          * @return this builder
          */
-        public Builder taskDecorator(AsyncTaskDecorator decorator) {
+        public Builder taskDecorator(AsyncDecorator decorator) {
             this.taskDecorator = Objects.requireNonNull(decorator, "decorator");
             return this;
         }

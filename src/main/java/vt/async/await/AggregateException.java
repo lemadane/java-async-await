@@ -7,8 +7,8 @@ import java.util.List;
  * Exception thrown when multiple tasks fail during a collective await operation (such as any).
  */
 public final class AggregateException extends RuntimeException {
-    private static final long serialVersionUID = 1L;
-    private final transient List<Throwable> causes;
+    static final long serialVersionUID = 1L;
+    final transient List<Throwable> causes;
 
     /**
      * Constructs a new AggregateException with a message and causes.

@@ -8,13 +8,16 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class VirtualThreadLauncher {
 
-    private final String threadNamePrefix;
-    private final Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
-    private final AtomicLong sequence = new AtomicLong();
+    final String threadNamePrefix;
+    final Thread.UncaughtExceptionHandler uncaughtExceptionHandler;
+    final AtomicLong sequence = new AtomicLong();
 
     public VirtualThreadLauncher(String threadNamePrefix, Thread.UncaughtExceptionHandler uncaughtExceptionHandler) {
         this.threadNamePrefix = Objects.requireNonNull(threadNamePrefix, "threadNamePrefix");
-        this.uncaughtExceptionHandler = uncaughtExceptionHandler != null ? uncaughtExceptionHandler : (t, e) -> {};
+        this.uncaughtExceptionHandler = uncaughtExceptionHandler != null ? uncaughtExceptionHandler
+                : (t, e) -> System.getLogger(VirtualThreadLauncher.class.getName()).log(
+                        System.Logger.Level.ERROR,
+                        "Uncaught exception in async task thread '" + t.getName() + "'", e);
     }
 
     public Thread createUnstarted(String logicalName, Runnable task) {
@@ -31,11 +34,5 @@ public final class VirtualThreadLauncher {
                 .name(threadName)
                 .uncaughtExceptionHandler(uncaughtExceptionHandler)
                 .unstarted(task);
-    }
-
-    public Thread launch(String logicalName, Runnable task) {
-        Thread thread = createUnstarted(logicalName, task);
-        thread.start();
-        return thread;
     }
 }

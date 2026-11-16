@@ -1,7 +1,7 @@
 package vt.async.await.internal;
 
-import vt.async.await.AsyncTaskExecutionException;
-import vt.async.await.AsyncTaskInterruptedException;
+import vt.async.await.AsyncExecutionException;
+import vt.async.await.AsyncInterruptedException;
 
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
@@ -11,7 +11,7 @@ import java.util.concurrent.ExecutionException;
  */
 public final class ExceptionSupport {
 
-    private ExceptionSupport() {
+    ExceptionSupport() {
     }
 
     /**
@@ -33,23 +33,23 @@ public final class ExceptionSupport {
             throw error;
         }
         if (cause instanceof InterruptedException interruptedException) {
-            throw new AsyncTaskExecutionException("Child task was interrupted", interruptedException);
+            throw new AsyncExecutionException("Child task was interrupted", interruptedException);
         }
         if (cause instanceof CancellationException cancellationException) {
             throw cancellationException;
         }
 
-        throw new AsyncTaskExecutionException(cause);
+        throw new AsyncExecutionException(cause);
     }
 
     /**
      * Handles an InterruptedException during await.
      *
      * @param interruptedException the exception
-     * @return AsyncTaskInterruptedException with interrupted cause attached
+     * @return AsyncInterruptedException with interrupted cause attached
      */
-    public static AsyncTaskInterruptedException handleInterrupted(InterruptedException interruptedException) {
+    public static AsyncInterruptedException handleInterrupted(InterruptedException interruptedException) {
         Thread.currentThread().interrupt();
-        return new AsyncTaskInterruptedException("Awaiting thread was interrupted", interruptedException);
+        return new AsyncInterruptedException("Awaiting thread was interrupted", interruptedException);
     }
 }

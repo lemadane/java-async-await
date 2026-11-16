@@ -54,14 +54,14 @@ dependencies {
 import static vt.async.await.VT.async;
 import static vt.async.await.VT.await;
 
-import vt.async.await.AsyncTask;
+import vt.async.await.Async;
 
 public class CustomerDashboard {
 
     public Dashboard loadCustomerDashboard(String id) {
         // Immediate parallel submission on virtual threads
-        AsyncTask<Customer> customerTask = async(() -> customerService.findRequired(id));
-        AsyncTask<List<Order>> ordersTask = async(() -> orderService.findForCustomer(id));
+        Async<Customer> customerTask = async(() -> customerService.findRequired(id));
+        Async<List<Order>> ordersTask = async(() -> orderService.findForCustomer(id));
 
         // Await results
         Customer customer = await(customerTask);
@@ -85,29 +85,29 @@ Here is the master quick-reference list of all public APIs provided by `vt.async
 | `VT.async(String name, Callable<T>)` | Submits a named value-returning operation. | [Details & Example](#1-task-creation--execution) |
 | `VT.async(Runnable)` | Submits a side-effect operation on a virtual thread. | [Details & Example](#1-task-creation--execution) |
 | `VT.async(String name, Runnable)` | Submits a named side-effect operation. | [Details & Example](#1-task-creation--execution) |
-| `VT.await(AsyncTask<T>)` | Cheaply blocks until task finishes and unwraps result. | [Details & Example](#2-awaiting--timeout-control) |
-| `VT.await(AsyncTask<T>, Duration)` | Awaits up to timeout; throws `AsyncTaskTimeoutException` (no cancel). | [Details & Example](#2-awaiting--timeout-control) |
-| `VT.awaitAndCancel(AsyncTask<T>, Duration)` | Awaits up to timeout and **cancels** task on expiration. | [Details & Example](#2-awaiting--timeout-control) |
-| `VT.scope()` | Creates a new structured `AsyncTaskScope` (`try-with-resources`). | [Details & Example](#3-structured-concurrency-scopes) |
+| `VT.await(Async<T>)` | Cheaply blocks until task finishes and unwraps result. | [Details & Example](#2-awaiting--timeout-control) |
+| `VT.await(Async<T>, Duration)` | Awaits up to timeout; throws `AsyncTimeoutException` (no cancel). | [Details & Example](#2-awaiting--timeout-control) |
+| `VT.awaitAndCancel(Async<T>, Duration)` | Awaits up to timeout and **cancels** task on expiration. | [Details & Example](#2-awaiting--timeout-control) |
+| `VT.scope()` | Creates a new structured `AsyncScope` (`try-with-resources`). | [Details & Example](#3-structured-concurrency-scopes) |
 | `VT.scoped(ScopedOperation<T>)` | Executes operation inside an auto-closing scope. | [Details & Example](#3-structured-concurrency-scopes) |
-| `VT.all(Collection<AsyncTask<T>>)` | Fail-fast parallel all; returns `List<T>` or throws on error. | [Details & Example](#4-promise-combinators) |
-| `VT.any(Collection<AsyncTask<T>>)` | Returns first successful result; throws `AggregateException` if all fail. | [Details & Example](#4-promise-combinators) |
-| `VT.race(Collection<AsyncTask<T>>)` | Returns/rethrows outcome of whichever task settles first. | [Details & Example](#4-promise-combinators) |
-| `VT.allSettled(Collection<AsyncTask<T>>)` | Awaits all tasks to complete (success, fail, cancel) without throwing. | [Details & Example](#4-promise-combinators) |
+| `VT.all(Collection<Async<T>>)` | Fail-fast parallel all; returns `List<T>` or throws on error. | [Details & Example](#4-promise-combinators) |
+| `VT.any(Collection<Async<T>>)` | Returns first successful result; throws `AggregateException` if all fail. | [Details & Example](#4-promise-combinators) |
+| `VT.race(Collection<Async<T>>)` | Returns/rethrows outcome of whichever task settles first. | [Details & Example](#4-promise-combinators) |
+| `VT.allSettled(Collection<Async<T>>)` | Awaits all tasks to complete (success, fail, cancel) without throwing. | [Details & Example](#4-promise-combinators) |
 
-### 2. Task Handle (`vt.async.await.AsyncTask<T>`)
+### 2. Task Handle (`vt.async.await.Async<T>`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `task.start()` | Starts execution if task is in `CREATED` state. | [Details & Example](#1-task-creation--execution) |
 | `task.onComplete(Runnable)` | Registers an exactly-once completion listener. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
-| `task.lifecycleState()` | Returns internal `AsyncTask.State` (`CREATED`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`). | [Details & Example](#5-task-lifecycle--completion-callbacks) |
+| `task.lifecycleState()` | Returns internal `Async.State` (`CREATED`, `RUNNING`, `SUCCESS`, `FAILED`, `CANCELLED`). | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.state()` | Overrides JDK `Future.state()`. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.cancel()` / `task.cancel(boolean)` | Cancels execution and interrupts virtual thread. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.isRunning()` | Returns `true` if thread is currently running. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.isVirtualThread()` | Returns `true` if executing on a virtual thread. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 | `task.name()` | Returns logical name of task. | [Details & Example](#5-task-lifecycle--completion-callbacks) |
 
-### 3. Structured Scope (`vt.async.await.AsyncTaskScope`)
+### 3. Structured Scope (`vt.async.await.AsyncScope`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `scope.async(...)` | Spawns a task bound to scope lifecycle. | [Details & Example](#3-structured-concurrency-scopes) |
@@ -121,7 +121,7 @@ Here is the master quick-reference list of all public APIs provided by `vt.async
 | :--- | :--- | :--- |
 | `AsyncRuntime.builder()` | Configures thread prefix, decorators, exception handlers, or executors. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
 | `runtime.createUnstartedTask(...)` | Instantiates unstarted task in `CREATED` state. | [Details & Example](#1-task-creation--execution) |
-| `AsyncTaskDecorator.decorate(Runnable)` | Captures context on caller thread and restores on virtual thread. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
+| `AsyncDecorator.decorate(Runnable)` | Captures context on caller thread and restores on virtual thread. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
 
 ---
 
@@ -160,18 +160,18 @@ The starter automatically provides an `AsyncRuntime` bean in the application con
 @Service
 public class DashboardService {
 
-    private final AsyncRuntime asyncRuntime;
+    final AsyncRuntime asyncRuntime;
 
     public DashboardService(AsyncRuntime asyncRuntime) {
         this.asyncRuntime = asyncRuntime;
     }
 
     public DashboardResponse getDashboard(String customerId) {
-        try (AsyncTaskScope scope = asyncRuntime.scope()) {
-            AsyncTask<CustomerDto> customerTask = scope.async("load-customer", 
+        try (AsyncScope scope = asyncRuntime.scope()) {
+            Async<CustomerDto> customerTask = scope.async("load-customer",
                     () -> customerClient.fetchCustomer(customerId));
             
-            AsyncTask<List<OrderDto>> ordersTask = scope.async("load-orders", 
+            Async<List<OrderDto>> ordersTask = scope.async("load-orders",
                     () -> orderClient.fetchOrders(customerId));
 
             // Await both results
@@ -189,15 +189,19 @@ public class DashboardService {
 The starter automatically detects and configures context decorators in a deterministic order:
 1. **LocaleContext** (`LocaleContextHolder`)
 2. **MDC** (`org.slf4j.MDC`)
-3. **RequestAttributes** (`RequestContextHolder`)
+3. **RequestAttributes** (`RequestContextHolder`) — **opt-in** via `vt.concurrent.propagate-request-context=true`
 4. **SecurityContext** (`SecurityContextHolder`)
 
-If you need to configure your own custom `AsyncTaskDecorator`, define it as a `@Bean`:
+> **Security notes:**
+> * Each task receives its own copy of the `SecurityContext` (sharing the captured `Authentication`), so a task that re-authenticates or clears its context cannot affect sibling tasks or the request thread.
+> * Request attribute propagation is **disabled by default**. The propagated `RequestAttributes` reference the live HTTP request; a task that outlives the request may access a recycled request object and observe another request's data. Enable it only when every request-bound task is awaited before the request completes (e.g. inside an `AsyncScope`).
+
+If you need to configure your own custom `AsyncDecorator`, define it as a `@Bean`:
 ```java
 @Configuration
 public class AsyncConfig {
     @Bean
-    public AsyncTaskDecorator customAsyncTaskDecorator() {
+    public AsyncDecorator customAsyncDecorator() {
         return operation -> {
             // custom context capture and restore...
             return operation;
@@ -205,7 +209,7 @@ public class AsyncConfig {
     }
 }
 ```
-If a custom `AsyncTaskDecorator` bean is present, the default composite autoconfiguration backs off.
+If a custom `AsyncDecorator` bean is present, the default composite autoconfiguration backs off.
 
 ---
 
@@ -220,7 +224,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Used for initiating asynchronous background computation that produces a result.
 * **Code Example**:
   ```java
-  AsyncTask<Customer> task = VT.async("fetch-customer", () -> customerService.find(id));
+  Async<Customer> task = VT.async("fetch-customer", () -> customerService.find(id));
   ```
 
 #### `VT.async(Runnable)` / `VT.async(String name, Runnable)`
@@ -228,7 +232,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Used for fire-and-forget or side-effect tasks (e.g. audit logging, sending notifications).
 * **Code Example**:
   ```java
-  AsyncTask<Void> auditTask = VT.async("audit-log", () -> auditLogger.logEvent("login", userId));
+  Async<Void> auditTask = VT.async("audit-log", () -> auditLogger.logEvent("login", userId));
   ```
 
 #### `runtime.createUnstartedTask(String name, Callable<T>/Runnable)` & `task.start()`
@@ -236,7 +240,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Lazy initialization or deferred execution where task creation and execution timing must be decoupled.
 * **Code Example**:
   ```java
-  AsyncTask<String> lazyTask = runtime.createUnstartedTask("lazy-task", () -> computeData());
+  Async<String> lazyTask = runtime.createUnstartedTask("lazy-task", () -> computeData());
   // Later in execution flow:
   lazyTask.start();
   String result = runtime.await(lazyTask);
@@ -246,35 +250,35 @@ This section provides a complete reference of all API functions, their purpose, 
 
 ### 2. Awaiting & Timeout Control
 
-#### `VT.await(AsyncTask<T>)`
+#### `VT.await(Async<T>)`
 * **Description**: Cheaply blocks the current thread until the task completes and unwraps the result.
 * **Use Case**: Primary method for consuming an asynchronous task's output.
 * **Code Example**:
   ```java
-  AsyncTask<User> userTask = VT.async(() -> userService.get(id));
+  Async<User> userTask = VT.async(() -> userService.get(id));
   User user = VT.await(userTask);
   ```
 
-#### `VT.await(AsyncTask<T>, Duration timeout)`
-* **Description**: Awaits a task up to a specified maximum duration. If the duration elapses before completion, throws `AsyncTaskTimeoutException` **without** cancelling the background task.
+#### `VT.await(Async<T>, Duration timeout)`
+* **Description**: Awaits a task up to a specified maximum duration. If the duration elapses before completion, throws `AsyncTimeoutException` **without** cancelling the background task.
 * **Use Case**: Soft timeouts where you want to stop waiting on the caller thread but allow the background task to finish.
 * **Code Example**:
   ```java
   try {
       Data data = VT.await(task, Duration.ofSeconds(2));
-  } catch (AsyncTaskTimeoutException e) {
+  } catch (AsyncTimeoutException e) {
       System.out.println("Wait timed out, task is still running in background");
   }
   ```
 
-#### `VT.awaitAndCancel(AsyncTask<T>, Duration timeout)`
+#### `VT.awaitAndCancel(Async<T>, Duration timeout)`
 * **Description**: Awaits a task up to a specified duration and **automatically cancels** the task if the timeout elapses.
 * **Use Case**: Hard timeouts where an uncompleted background task is useless and should be terminated to free resources.
 * **Code Example**:
   ```java
   try {
       Data data = VT.awaitAndCancel(task, Duration.ofSeconds(2));
-  } catch (AsyncTaskTimeoutException e) {
+  } catch (AsyncTimeoutException e) {
       System.out.println("Wait timed out and background task was cancelled!");
   }
   ```
@@ -283,26 +287,26 @@ This section provides a complete reference of all API functions, their purpose, 
 
 ### 3. Structured Concurrency Scopes
 
-#### `VT.scope()` / `try (AsyncTaskScope scope = VT.scope())`
+#### `VT.scope()` / `try (AsyncScope scope = VT.scope())`
 * **Description**: Creates a new structured concurrency scope (`AutoCloseable`). All tasks spawned in the scope are bound to its lifecycle.
 * **Use Case**: Resource management ensuring child tasks are joined or cleaned up when leaving a block.
 * **Code Example**:
   ```java
-  try (AsyncTaskScope scope = VT.scope()) {
-      AsyncTask<Customer> t1 = scope.async(() -> loadCustomer(id));
-      AsyncTask<Orders> t2 = scope.async(() -> loadOrders(id));
+  try (AsyncScope scope = VT.scope()) {
+      Async<Customer> t1 = scope.async(() -> loadCustomer(id));
+      Async<Orders> t2 = scope.async(() -> loadOrders(id));
       return new Summary(scope.await(t1), scope.await(t2));
   }
   ```
 
 #### `VT.scoped(ScopedOperation<T>)`
-* **Description**: Functional lambda wrapper that manages opening, executing, and closing an `AsyncTaskScope` automatically.
+* **Description**: Functional lambda wrapper that manages opening, executing, and closing an `AsyncScope` automatically.
 * **Use Case**: Clean, single-expression functional scoping.
 * **Code Example**:
   ```java
   CustomerSummary summary = VT.scoped(scope -> {
-      AsyncTask<Customer> t1 = scope.async(() -> loadCustomer(id));
-      AsyncTask<Orders> t2 = scope.async(() -> loadOrders(id));
+      Async<Customer> t1 = scope.async(() -> loadCustomer(id));
+      Async<Orders> t2 = scope.async(() -> loadOrders(id));
       return new CustomerSummary(scope.await(t1), scope.await(t2));
   });
   ```
@@ -311,8 +315,8 @@ This section provides a complete reference of all API functions, their purpose, 
 
 ### 4. Promise Combinators
 
-#### `VT.all(Collection<AsyncTask<T>>)`
-* **Description**: Awaits all tasks. If any task fails, it immediately **fails-fast**, cancels all other tasks in the collection, and throws `AsyncTaskExecutionException`.
+#### `VT.all(Collection<Async<T>>)`
+* **Description**: Awaits all tasks. If any task fails, it immediately **fails-fast**, cancels all other tasks in the collection, and throws `AsyncExecutionException`.
 * **Use Case**: Parallel execution where all sub-operations are strictly required.
 * **Code Example**:
   ```java
@@ -322,7 +326,7 @@ This section provides a complete reference of all API functions, their purpose, 
   ));
   ```
 
-#### `VT.any(Collection<AsyncTask<T>>)`
+#### `VT.any(Collection<Async<T>>)`
 * **Description**: Awaits and returns the result of the **first task that succeeds**. If all tasks fail, throws `AggregateException` containing all failures.
 * **Use Case**: Redundant fail-over requests across multiple providers or mirrors.
 * **Code Example**:
@@ -333,7 +337,7 @@ This section provides a complete reference of all API functions, their purpose, 
   ));
   ```
 
-#### `VT.race(Collection<AsyncTask<T>>)`
+#### `VT.race(Collection<Async<T>>)`
 * **Description**: Awaits and returns the outcome (value or exception) of whichever task **settles first** (succeeds, fails, or cancels), cancelling remaining tasks.
 * **Use Case**: Performance benchmarking or competitive execution across algorithms.
 * **Code Example**:
@@ -344,14 +348,14 @@ This section provides a complete reference of all API functions, their purpose, 
   ));
   ```
 
-#### `VT.allSettled(Collection<AsyncTask<T>>)`
+#### `VT.allSettled(Collection<Async<T>>)`
 * **Description**: Awaits all tasks to complete (whether success, failure, or cancellation) without throwing exceptions, returning the settled task instances.
 * **Use Case**: Bulk processing or audit logging where individual failures should be inspected rather than aborting.
 * **Code Example**:
   ```java
-  Collection<AsyncTask<? extends String>> settled = VT.allSettled(tasks);
-  for (AsyncTask<? extends String> task : settled) {
-      if (task.lifecycleState() == AsyncTask.State.SUCCESS) {
+  Collection<Async<? extends String>> settled = VT.allSettled(tasks);
+  for (Async<? extends String> task : settled) {
+      if (task.lifecycleState() == Async.State.SUCCESS) {
           System.out.println("Result: " + VT.await(task));
       } else {
           System.out.println("State: " + task.lifecycleState());
@@ -368,7 +372,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Reactive notifications, logging, or metrics recording upon task completion.
 * **Code Example**:
   ```java
-  AsyncTask<Order> task = VT.async(() -> processOrder(id));
+  Async<Order> task = VT.async(() -> processOrder(id));
   task.onComplete(() -> metrics.increment("orders.processed"));
   ```
 
@@ -377,7 +381,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Non-blocking status inspection.
 * **Code Example**:
   ```java
-  if (task.lifecycleState() == AsyncTask.State.RUNNING) {
+  if (task.lifecycleState() == Async.State.RUNNING) {
       System.out.println("Task is still processing...");
   }
   ```
@@ -412,12 +416,12 @@ This section provides a complete reference of all API functions, their purpose, 
       .build();
   ```
 
-#### `AsyncTaskDecorator` / `.andThen(...)`
+#### `AsyncDecorator` / `.andThen(...)`
 * **Description**: Functional interface for capturing caller context (e.g. MDC, Security, Request Attributes) on the submitting thread and restoring/cleaning up on the virtual thread.
 * **Use Case**: Context propagation across thread boundaries.
 * **Code Example**:
   ```java
-  AsyncTaskDecorator mdcDecorator = operation -> {
+  AsyncDecorator mdcDecorator = operation -> {
       Map<String, String> callerMdc = MDC.getCopyOfContextMap();
       return () -> {
           MDC.setContextMap(callerMdc);
@@ -441,7 +445,7 @@ We distinguish between two timeout modes:
   ```java
   try {
       Customer customer = VT.await(task, Duration.ofSeconds(2));
-  } catch (AsyncTaskTimeoutException e) {
+  } catch (AsyncTimeoutException e) {
       System.out.println("Wait timed out, but task is still running!");
   }
   ```
@@ -449,7 +453,7 @@ We distinguish between two timeout modes:
   ```java
   try {
       Customer customer = VT.awaitAndCancel(task, Duration.ofSeconds(2));
-  } catch (AsyncTaskTimeoutException e) {
+  } catch (AsyncTimeoutException e) {
       System.out.println("Wait timed out and task was cancelled!");
   }
   ```
@@ -458,18 +462,18 @@ We distinguish between two timeout modes:
 
 Tasks can be cancelled, which transitions their state to `CANCELLED` and interrupts their thread if running:
 ```java
-AsyncTask<Customer> task = async(() -> customerService.findRequired(id));
+Async<Customer> task = async(() -> customerService.findRequired(id));
 boolean cancelled = task.cancel(true); // returns true if transitioned to CANCELLED
 ```
 
-### AsyncTask State & Lifecycle
+### Async State & Lifecycle
 
-Every `AsyncTask` is backed by a `ManagedFutureTask` which serves as the **single authoritative completion source**. The task goes through a strict state machine represented by the `AsyncTask.State` enum:
-- `CREATED`: AsyncTask instantiated but not yet started (e.g. unstarted tasks).
+Every `Async` is backed by a `ManagedFutureTask` which serves as the **single authoritative completion source**. The task goes through a strict state machine represented by the `Async.State` enum:
+- `CREATED`: Async instantiated but not yet started (e.g. unstarted tasks).
 - `RUNNING`: Virtual thread started and currently executing the task operation.
-- `SUCCESS`: AsyncTask completed successfully returning a value (or null).
-- `FAILED`: AsyncTask completed with an exception.
-- `CANCELLED`: AsyncTask was explicitly cancelled.
+- `SUCCESS`: Async completed successfully returning a value (or null).
+- `FAILED`: Async completed with an exception.
+- `CANCELLED`: Async was explicitly cancelled.
 
 #### Guarantees
 
@@ -482,12 +486,12 @@ Every `AsyncTask` is backed by a `ManagedFutureTask` which serves as the **singl
 - **Thread Safety**: Multiple threads may await/query the same task concurrently and safely.
 
 You can inspect the state in two ways:
-- **Internal State**: `task.lifecycleState()` returns `AsyncTask.State`.
+- **Internal State**: `task.lifecycleState()` returns `Async.State`.
 - **JDK 21 standard**: `task.state()` overrides `Future.state()` and maps the internal state to the standard Java `java.util.concurrent.Future.State` enum.
 
-### AsyncTaskScope Concurrency & Safety
+### AsyncScope Concurrency & Safety
 
-The library's `AsyncTaskScope` is a lightweight, non-preview alternative to Java's structured concurrency `StructuredAsyncTaskScope`. It offers:
+The library's `AsyncScope` is a lightweight, non-preview alternative to Java's structured concurrency `StructuredTaskScope`. It offers:
 - **Atomic Operations**: Submissions and scope closure are fully synchronized under a lock. Tasks will never leak or start after the scope transitions to closed.
 - **Deadlock-Free Self-Close**: If a task running inside a scope calls `scope.close()` (for example, on a panic/fail-fast path), it does not deadlock waiting for itself.
 - **Automatic Leak Prevention**: Completed child tasks are auto-removed from the scope's internal tracking, preventing unbounded memory growth.
@@ -533,7 +537,7 @@ try {
     VT.async(() -> productService.loadProducts())
   ));
   System.out.println(results);
-} catch (AsyncTaskExecutionException e) {
+} catch (AsyncExecutionException e) {
   System.err.println("One of the tasks failed: " + e.getCause());
 }
 ```
@@ -630,13 +634,13 @@ outcomes.forEach(outcome => {
 
 ##### Java Example:
 ```java
-Collection<AsyncTask<? extends String>> settled = VT.allSettled(Arrays.asList(
+Collection<Async<? extends String>> settled = VT.allSettled(Arrays.asList(
   VT.async(() -> loadUsers()),
   VT.async(() -> { throw new RuntimeException("Failed endpoint"); })
 ));
 
-for (AsyncTask<? extends String> task : settled) {
-  if (task.lifecycleState() == AsyncTask.State.SUCCESS) {
+for (Async<? extends String> task : settled) {
+  if (task.lifecycleState() == Async.State.SUCCESS) {
     System.out.println("Success: " + VT.await(task));
   } else {
     System.out.println("Failed: " + task.lifecycleState());
@@ -649,9 +653,9 @@ for (AsyncTask<? extends String> task : settled) {
 ## Exception & Interruption Semantics
 
 - **Unchecked Exceptions / Errors**: Propagated directly to the awaiting thread without double-wrapping.
-- **Checked Exceptions**: Wrapped in `AsyncTaskExecutionException` preserving the original cause.
-- **Awaiting-Thread Interruption**: Restores the awaiting thread's interrupt flag and throws `AsyncTaskInterruptedException`.
-- **Child-AsyncTask Interruption**: Wrapped in `AsyncTaskExecutionException` as a standard checked exception; does NOT set the interrupt flag of the awaiting thread.
+- **Checked Exceptions**: Wrapped in `AsyncExecutionException` preserving the original cause.
+- **Awaiting-Thread Interruption**: Restores the awaiting thread's interrupt flag and throws `AsyncInterruptedException`.
+- **Child-Async Interruption**: Wrapped in `AsyncExecutionException` as a standard checked exception; does NOT set the interrupt flag of the awaiting thread.
 
 ---
 
@@ -663,7 +667,7 @@ Unlike traditional asynchronous programming in Java (e.g. `CompletableFuture`), 
 
 ```java
 // Avoid complex callback chaining (e.g. CompletableFuture style):
-AsyncTask<String> task = VT.async(() -> loadData())
+Async<String> task = VT.async(() -> loadData())
                       .thenApply(data -> process(data))
                       .exceptionally(err -> fallback());
 
@@ -695,6 +699,28 @@ Run tests:
 ```bash
 ./gradlew test
 ```
+
+Run application end-to-end tests only (these also run with `test`):
+```bash
+./gradlew e2eTest
+```
+
+These consumer-package tests use public APIs, real workers, and Spring bean wiring.
+Downstream services are controlled in-process fixtures; latches and barriers coordinate
+concurrency without relying on sleep-based timing.
+
+| API surface | Application scenarios |
+| --- | --- |
+| `VT`, `AsyncRuntime`, `AsyncScope` submissions and awaits | Parallel checkout, callable/runnable overloads, names, results, failures, deadlines, and interrupted requests |
+| `all`, `any`, `race`, `allSettled` on all three facades | Success/failure/cancellation matrix, fail-fast sibling cancellation, fallback, mixed audit outcomes, interruption, and invalid inputs |
+| `Async` and `Future` methods | Lazy exports, callbacks, lifecycle inspection, repeat start, timed/untimed retrieval, immediate results/errors, and cancellation before dispatch |
+| Scope lifecycle and `VT.scoped` | Request cleanup after business failures, checked exception translation, ownership rejection, cancellation, and repeated close |
+| Runtime builder and lifecycle | Named workers, custom executors, queued work at shutdown, executor ownership, deferred submission, and rejection |
+| `AsyncDecorator` composition | Trace propagation, ordering, identity, setup/cleanup failures, and preserved business exceptions |
+| Spring auto-configuration and decorators | Concurrent customer isolation, locale/MDC/security propagation, opt-in request attributes, reused-worker restoration, and application shutdown |
+
+The suites cover these explicit contracts, not every possible thread interleaving;
+`stressTest` separately exercises concurrency races.
 
 Run stress tests:
 ```bash

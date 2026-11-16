@@ -172,3 +172,9 @@ tasks.register('validatePom') {
         println "All POMs contain required Maven Central metadata!"
     }
 }
+
+tasks.register('e2eTest') {
+    description = 'Runs Java and Spring application end-to-end scenarios.'
+    group = 'verification'
+    dependsOn ':examples:vt-async-await-java:e2eTest', ':vt-async-await-spring-boot-autoconfigure:e2eTest'
+}

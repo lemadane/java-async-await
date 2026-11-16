@@ -1,13 +1,13 @@
 package vt.async.await.spring;
 
-import vt.async.await.AsyncTaskDecorator;
+import vt.async.await.AsyncDecorator;
 import org.slf4j.MDC;
 import java.util.Map;
 
 /**
- * AsyncTask decorator for SLF4J MDC context propagation.
+ * Async decorator for SLF4J MDC context propagation.
  */
-public final class MdcAsyncTaskDecorator implements AsyncTaskDecorator {
+public final class MdcAsyncTaskDecorator implements AsyncDecorator {
 
     @Override
     public Runnable decorate(Runnable operation) {

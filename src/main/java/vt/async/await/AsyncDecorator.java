@@ -7,7 +7,7 @@ package vt.async.await;
  * on the submitted thread and restoring/cleaning up context on the virtual thread.
  */
 @FunctionalInterface
-public interface AsyncTaskDecorator {
+public interface AsyncDecorator {
 
     /**
      * Decorates the given runnable operation.
@@ -23,7 +23,7 @@ public interface AsyncTaskDecorator {
      * @param after the decorator to run after this one
      * @return the composed decorator
      */
-    default AsyncTaskDecorator andThen(AsyncTaskDecorator after) {
+    default AsyncDecorator andThen(AsyncDecorator after) {
         java.util.Objects.requireNonNull(after, "after");
         return operation -> this.decorate(after.decorate(operation));
     }
@@ -33,7 +33,7 @@ public interface AsyncTaskDecorator {
      *
      * @return the identity decorator
      */
-    static AsyncTaskDecorator identity() {
+    static AsyncDecorator identity() {
         return operation -> operation;
     }
 }

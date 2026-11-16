@@ -11,12 +11,20 @@ public final class VtConcurrentProperties {
     /**
      * Whether to enable virtual-thread concurrent auto-configuration.
      */
-    private boolean enabled = true;
+    boolean enabled = true;
 
     /**
      * Virtual thread name prefix for the auto-configured AsyncRuntime.
      */
-    private String threadNamePrefix = "vt-task-";
+    String threadNamePrefix = "vt-task-";
+
+    /**
+     * Whether to propagate RequestAttributes to async tasks. Disabled by default
+     * because a task that outlives the originating HTTP request may access a
+     * recycled request object. Only enable when all request-bound tasks are
+     * awaited within the request (e.g. via an AsyncScope).
+     */
+    boolean propagateRequestContext = false;
 
     public boolean isEnabled() {
         return enabled;
@@ -32,5 +40,13 @@ public final class VtConcurrentProperties {
 
     public void setThreadNamePrefix(String threadNamePrefix) {
         this.threadNamePrefix = threadNamePrefix;
+    }
+
+    public boolean isPropagateRequestContext() {
+        return propagateRequestContext;
+    }
+
+    public void setPropagateRequestContext(boolean propagateRequestContext) {
+        this.propagateRequestContext = propagateRequestContext;
     }
 }

@@ -1,8 +1,8 @@
 package vt.async.await.benchmark;
 
 import vt.async.await.AsyncRuntime;
-import vt.async.await.AsyncTask;
-import vt.async.await.AsyncTaskScope;
+import vt.async.await.Async;
+import vt.async.await.AsyncScope;
 import vt.async.await.VT;
 import org.openjdk.jmh.annotations.*;
 
@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * JMH Benchmark comparing direct virtual thread creation, static VT facade,
- * AsyncRuntime, and AsyncTaskScope.
+ * AsyncRuntime, and AsyncScope.
  */
 @BenchmarkMode(Mode.Throughput)
 @OutputTimeUnit(TimeUnit.SECONDS)
@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 3, time = 1, timeUnit = TimeUnit.SECONDS)
 public class VTBenchmark {
 
-    private AsyncRuntime runtime;
+    AsyncRuntime runtime;
 
     /**
      * Initializes the benchmark state.
@@ -52,7 +52,7 @@ public class VTBenchmark {
      */
     @Benchmark
     public Object staticVTAsyncAwait() {
-        AsyncTask<String> task = VT.async(() -> "result");
+        Async<String> task = VT.async(() -> "result");
         return VT.await(task);
     }
 
@@ -61,17 +61,17 @@ public class VTBenchmark {
      */
     @Benchmark
     public Object runtimeAsyncAwait() {
-        AsyncTask<String> task = runtime.async(() -> "result");
+        Async<String> task = runtime.async(() -> "result");
         return runtime.await(task);
     }
 
     /**
-     * Measures scoped async submission and awaiting within an AutoCloseable AsyncTaskScope.
+     * Measures scoped async submission and awaiting within an AutoCloseable AsyncScope.
      */
     @Benchmark
     public Object scopedAsyncAwait() {
-        try (AsyncTaskScope scope = runtime.scope()) {
-            AsyncTask<String> task = scope.async(() -> "result");
+        try (AsyncScope scope = runtime.scope()) {
+            Async<String> task = scope.async(() -> "result");
             return scope.await(task);
         }
     }

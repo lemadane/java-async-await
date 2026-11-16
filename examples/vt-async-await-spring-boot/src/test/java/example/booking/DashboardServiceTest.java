@@ -3,7 +3,7 @@ package example.booking;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import vt.async.await.AsyncTask;
+import vt.async.await.Async;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DashboardServiceTest {
 
     @Autowired
-    private DashboardService dashboardService;
+    DashboardService dashboardService;
 
     @Test
     void loadsDashboardConcurrently() {
@@ -69,7 +69,7 @@ class DashboardServiceTest {
 
     @Test
     void verifiesAllSettledCombinatorInSpringBoot() {
-        Collection<AsyncTask<? extends String>> auditTasks = dashboardService.loadSettledAudit();
+        Collection<Async<? extends String>> auditTasks = dashboardService.loadSettledAudit();
         assertEquals(2, auditTasks.size());
     }
 
