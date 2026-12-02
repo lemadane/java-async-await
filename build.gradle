@@ -63,7 +63,7 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
                     description = project == rootProject ?
                         'The Java Async Await Library: framework-neutral virtual-thread concurrency for Java' :
                         "Spring Boot support for The Java Async Await Library"
-                    url = 'https://github.com/lemadane/java-async-await-library'
+                    url = 'https://github.com/lemadane/java-async-await'
                     licenses {
                         license {
                             name = 'MIT License'
@@ -77,9 +77,9 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
                         }
                     }
                     scm {
-                        connection = 'scm:git:git://github.com/lemadane/java-async-await-library.git'
-                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-async-await-library.git'
-                        url = 'https://github.com/lemadane/java-async-await-library'
+                        connection = 'scm:git:git://github.com/lemadane/java-async-await.git'
+                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-async-await.git'
+                        url = 'https://github.com/lemadane/java-async-await'
                     }
                 }
             }
@@ -95,7 +95,7 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
             }
             maven {
                 name = 'GitHubPackages'
-                url = 'https://maven.pkg.github.com/lemadane/java-async-await-library'
+                url = 'https://maven.pkg.github.com/lemadane/java-async-await'
                 credentials {
                     username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('githubActor') ?: 'lemadane'
                     password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('githubToken')

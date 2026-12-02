@@ -18,8 +18,8 @@ The default worker prefix is `java-async-`.
 
 Gradle module paths and example directories now begin with `java-async-await-library`.
 This is a breaking rename; legacy coordinates and configuration keys are not aliases.
-Repository and publishing URLs now target `lemadane/java-async-await-library`; renaming the
-hosted GitHub repository is a separate operation from these source changes.
+The hosted repository is `lemadane/java-async-await`. JitPack coordinates use that
+repository name, while module names use `java-async-await-library`.
 
 ## 1. Exception Handling for Awaiting Interruption
 

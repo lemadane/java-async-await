@@ -21,26 +21,35 @@ Using explicit start and await operations, this library does NOT introduce new J
 ## Installation
 
 > [!NOTE]
-> **Pre-release & Local Testing**: `0.1.0-beta.1` is currently in pre-release state. To test before the release tag workflow finishes publishing to Maven Central, run `./gradlew publishToMavenLocal` and include `mavenLocal()` in your repositories block.
+> **JitPack**: Use the repository and module coordinates below for `0.1.0-beta.1`.
+> JitPack coordinates follow the hosted repository name, `lemadane/java-async-await`.
+> For local development, use `publishToMavenLocal` with the `com.lemadane.async` group.
 
 ### Gradle (Groovy)
 
 ```groovy
 repositories {
     mavenCentral()
-    mavenLocal()
+    maven { url = uri("https://jitpack.io") }
 }
 
 dependencies {
-    implementation 'com.lemadane.async:java-async-await-library:0.1.0-beta.1'
+    implementation 'com.github.lemadane.java-async-await:java-async-await-library:0.1.0-beta.1'
 }
 ```
 
 ### Maven
 
 ```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
 <dependency>
-    <groupId>com.lemadane.async</groupId>
+    <groupId>com.github.lemadane.java-async-await</groupId>
     <artifactId>java-async-await-library</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
@@ -129,17 +138,19 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 
 ### Step 1: Add Spring Boot Starter Dependency
 
+Configure the JitPack repository as shown in [Installation](#installation).
+
 **Gradle (Groovy):**
 ```groovy
 dependencies {
-    implementation 'com.lemadane.async:java-async-await-library-spring-boot-starter:0.1.0-beta.1'
+    implementation 'com.github.lemadane.java-async-await:java-async-await-library-spring-boot-starter:0.1.0-beta.1'
 }
 ```
 
 **Maven (`pom.xml`):**
 ```xml
 <dependency>
-    <groupId>com.lemadane.async</groupId>
+    <groupId>com.github.lemadane.java-async-await</groupId>
     <artifactId>java-async-await-library-spring-boot-starter</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
@@ -813,3 +824,14 @@ Local publishing:
 ```bash
 ./gradlew publishToMavenLocal
 ```
+
+### Publishing on JitPack
+
+JitPack reads `jitpack.yml`, selects JDK 25, runs the full build (including tests and
+stress checks), and installs the three library modules into its Maven repository.
+The bytecode target remains Java 21. No Maven Central or GitHub Packages credentials
+are required for this public repository’s JitPack build.
+
+After pushing a version tag, request that version on
+[JitPack](https://jitpack.io/#lemadane/java-async-await) and inspect its build log.
+Publication is verified by resolving the core and Spring starter artifacts from JitPack.
