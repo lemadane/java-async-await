@@ -5,7 +5,7 @@ The Java Async Await Library provides virtual-thread concurrency for Java 21+ an
 Using explicit start and await operations, this library does NOT introduce new Java language keywords. Instead, `async.await()` is a blocking operation on the current thread (which is extremely cheap on virtual threads).
 
 > [!NOTE]
-> **Project Maturity**: This project is currently in the **Beta** phase. All race and stress tests pass, but api signatures are subject to minor tweaks before stable release.
+> **Project Maturity**: Version `0.1.0` is the initial non-beta release. The API may evolve during the `0.x` release series.
 
 ---
 
@@ -27,9 +27,9 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    implementation 'io.github.lemadane:java-async-await-library:0.1.0-beta.1'
+    implementation 'io.github.lemadane:java-async-await-library:0.1.0'
     // For Spring Boot applications, use the starter instead:
-    // implementation 'io.github.lemadane:java-async-await-library-spring-boot-starter:0.1.0-beta.1'
+    // implementation 'io.github.lemadane:java-async-await-library-spring-boot-starter:0.1.0'
 }
 ```
 
@@ -37,7 +37,7 @@ dependencies {
 <dependency>
     <groupId>io.github.lemadane</groupId>
     <artifactId>java-async-await-library</artifactId>
-    <version>0.1.0-beta.1</version>
+    <version>0.1.0</version>
 </dependency>
 ```
 
