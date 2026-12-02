@@ -1,6 +1,9 @@
-package vt.async.await.internal;
+package com.lemadane.async.internal;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.internal.VirtualThreadLauncher;
+
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.*;
 

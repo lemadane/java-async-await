@@ -1,8 +1,9 @@
 package vt.async.await.spring;
 
-import vt.async.await.AsyncDecorator;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+
+import com.lemadane.async.AsyncDecorator;
 
 /**
  * Async decorator for Spring RequestAttributes context propagation.

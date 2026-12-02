@@ -1,7 +1,9 @@
 package vt.async.await.spring;
 
-import vt.async.await.AsyncDecorator;
 import org.slf4j.MDC;
+
+import com.lemadane.async.AsyncDecorator;
+
 import java.util.Map;
 
 /**

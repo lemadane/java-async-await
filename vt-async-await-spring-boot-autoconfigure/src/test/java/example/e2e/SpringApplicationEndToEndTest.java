@@ -15,7 +15,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
-import vt.async.await.*;
+
+import com.lemadane.async.*;
+
 import vt.async.await.spring.VtConcurrentAutoConfiguration;
 
 import java.util.*;
@@ -74,21 +76,21 @@ class SpringApplicationEndToEndTest {
         OrderService(AsyncRuntime runtime) { this.runtime = runtime; }
         List<Context> placeOrder(CyclicBarrier concurrentRequests) {
             try (AsyncScope request = runtime.scope()) {
-                Async<Context> inventory = request.async("inventory", () -> {
+                Async<Context> inventory = request.start("inventory", () -> {
                     concurrentRequests.await(5, TimeUnit.SECONDS);
                     return currentContext();
                 });
-                Async<Context> billing = request.async("billing", SpringApplicationEndToEndTest::currentContext);
+                Async<Context> billing = request.start("billing", SpringApplicationEndToEndTest::currentContext);
                 return request.all(List.of(inventory, billing));
             }
         }
         Context mutateWorkerContext(boolean fail) {
-            return runtime.await(runtime.async("mutation", () -> {
+            return runtime.start("mutation", () -> {
                 Context captured = currentContext();
                 install("worker-changed", Locale.JAPANESE);
                 if (fail) throw new IllegalStateException("billing unavailable");
                 return captured;
-            }));
+            }).await();
         }
     }
 
@@ -133,7 +135,7 @@ class SpringApplicationEndToEndTest {
                     assertEquals(List.of(expected, expected), responses.get(i).get(8, TimeUnit.SECONDS));
                 }
             }
-            assertTrue(service.runtime.await(service.runtime.async(() -> Thread.currentThread().getName()))
+            assertTrue(service.runtime.start(() -> Thread.currentThread().getName()).await()
                     .startsWith("orders-"));
         });
     }
@@ -144,13 +146,13 @@ class SpringApplicationEndToEndTest {
             install("customer", Locale.CANADA);
             try (AsyncScope request = context.getBean(AsyncRuntime.class).scope()) {
                 CountDownLatch changed = new CountDownLatch(1);
-                Async<String> mutation = request.async(() -> {
+                Async<String> mutation = request.start(() -> {
                     SecurityContextHolder.getContext().setAuthentication(
                             new UsernamePasswordAuthenticationToken("child", "unused"));
                     changed.countDown();
                     return SecurityContextHolder.getContext().getAuthentication().getName();
                 });
-                Async<String> sibling = request.async(() -> {
+                Async<String> sibling = request.start(() -> {
                     assertTrue(changed.await(3, TimeUnit.SECONDS));
                     return SecurityContextHolder.getContext().getAuthentication().getName();
                 });
@@ -179,7 +181,7 @@ class SpringApplicationEndToEndTest {
                         clear();
                         worker.submit(SpringApplicationEndToEndTest::clear).get(3, TimeUnit.SECONDS);
                     }
-                    Context empty = service.runtime.await(service.runtime.async(SpringApplicationEndToEndTest::currentContext));
+                    Context empty = service.runtime.start(SpringApplicationEndToEndTest::currentContext).await();
                     assertNull(empty.principal()); assertNull(empty.trace()); assertNull(empty.requestId());
                 });
     }
@@ -194,7 +196,7 @@ class SpringApplicationEndToEndTest {
             AsyncRuntime runtime = context.getBean(OrderService.class).runtime;
             runtimeRef.set(runtime);
             CountDownLatch entered = new CountDownLatch(1);
-            taskRef.set(runtime.async("unfinished-order", () -> {
+            taskRef.set(runtime.start("unfinished-order", () -> {
                 entered.countDown();
                 try { new CountDownLatch(1).await(); return "unreachable"; }
                 catch (InterruptedException e) { interrupted.set(true); throw e; }

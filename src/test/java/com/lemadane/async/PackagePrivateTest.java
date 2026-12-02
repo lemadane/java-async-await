@@ -1,7 +1,14 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncDecorator;
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncInterruptedException;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -137,7 +144,7 @@ class PackagePrivateTest {
             AsyncScope scope = runtime.scope();
             CountDownLatch running = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            Async<String> child = scope.async(() -> {
+            Async<String> child = scope.start(() -> {
                 running.countDown();
                 boolean done = false;
                 while (!done) {
@@ -161,7 +168,7 @@ class PackagePrivateTest {
                 scope.verifyScopeOwnership(null);
                 scope.cleanSettledTasks(null);
                 child.cancel();
-                assertThrows(CancellationException.class, () -> scope.await(child));
+                assertThrows(CancellationException.class, () -> child.await());
                 scope.cleanSettledTasks(List.of(child));
                 assertTrue(scope.tasks.contains(child), "Cancelled runner still belongs to the scope");
             } finally {
@@ -181,7 +188,7 @@ class PackagePrivateTest {
             CountDownLatch running = new CountDownLatch(1);
             CountDownLatch cancelled = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            Async<Void> child = scope.async(() -> {
+            Async<Void> child = scope.start(() -> {
                 running.countDown();
                 while (release.getCount() != 0) {
                     try {

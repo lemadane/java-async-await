@@ -1,8 +1,9 @@
 package example;
 
 import org.junit.jupiter.api.Test;
-import vt.async.await.Async;
-import vt.async.await.AsyncTimeoutException;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncTimeoutException;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -73,12 +74,12 @@ class JavaAsyncExampleTest {
 
     @Test
     void verifiesAwaitAndCancelTimeout() {
-        Async<String> slowTask = vt.async.await.VT.async(() -> {
+        Async<String> slowTask = com.lemadane.async.Async.start(() -> {
             Thread.sleep(5000);
             return "too slow";
         });
         assertThrows(AsyncTimeoutException.class, () ->
-                vt.async.await.VT.awaitAndCancel(slowTask, Duration.ofMillis(50))
+                slowTask.awaitAndCancel(Duration.ofMillis(50))
         );
         assertTrue(slowTask.isCancelled());
     }

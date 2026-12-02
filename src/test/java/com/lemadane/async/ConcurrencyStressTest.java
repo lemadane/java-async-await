@@ -1,7 +1,13 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncDecorator;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
+import com.lemadane.async.AsyncTimeoutException;
 
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
@@ -22,7 +28,7 @@ class ConcurrencyStressTest {
     void testScopeAsyncCloseRace() throws Exception {
         int iterations = getIterations();
         for (int i = 0; i < iterations; i++) {
-            AsyncScope scope = VT.scope();
+            AsyncScope scope = Async.scope();
             CountDownLatch startClose = new CountDownLatch(1);
             Thread closer = Thread.ofVirtual().start(() -> {
                 try {
@@ -35,7 +41,7 @@ class ConcurrencyStressTest {
 
             Thread submitter = Thread.ofVirtual().start(() -> {
                 try {
-                    scope.async(() -> "val");
+                    scope.start(() -> "val");
                 } catch (IllegalStateException e) {
                     // Expected if scope is already closed/closing
                 }
@@ -52,7 +58,7 @@ class ConcurrencyStressTest {
         int iterations = getIterations();
         for (int i = 0; i < iterations; i++) {
             CountDownLatch started = new CountDownLatch(1);
-            Async<String> task = VT.async(() -> {
+            Async<String> task = Async.start(() -> {
                 started.countDown();
                 return "result";
             });
@@ -72,16 +78,16 @@ class ConcurrencyStressTest {
     void testTimeoutCompleteRace() throws Exception {
         int iterations = getIterations();
         for (int i = 0; i < iterations; i++) {
-            Async<String> task = VT.async(() -> "result");
+            Async<String> task = Async.start(() -> "result");
             Thread timeouts = Thread.ofVirtual().start(() -> {
                 try {
-                    VT.await(task, Duration.ofNanos(1));
+                    task.await(Duration.ofNanos(1));
                 } catch (AsyncTimeoutException e) {
                     // Expected
                 }
             });
             try {
-                VT.await(task);
+                task.await();
             } catch (CancellationException ce) {
                 // Expected
             }
@@ -94,17 +100,17 @@ class ConcurrencyStressTest {
         int count = getIterations();
         Async<?>[] tasks = new Async<?>[count];
         for (int i = 0; i < count; i++) {
-            tasks[i] = VT.async(() -> "val");
+            tasks[i] = Async.start(() -> "val");
         }
         for (int i = 0; i < count; i++) {
-            assertEquals("val", VT.await(tasks[i]));
+            assertEquals("val", tasks[i].await());
         }
     }
 
     @Test
     void testConcurrentCallsToAwait() throws Exception {
         int count = 100;
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             Thread.sleep(50);
             return "val";
         });
@@ -113,7 +119,7 @@ class ConcurrencyStressTest {
         for (int i = 0; i < count; i++) {
             Thread.ofVirtual().start(() -> {
                 try {
-                    if (!"val".equals(VT.await(task))) {
+                    if (!"val".equals(task.await())) {
                         success.set(false);
                     }
                 } catch (Exception e) {
@@ -144,7 +150,7 @@ class ConcurrencyStressTest {
 
         for (int i = 0; i < count; i++) {
             try {
-                runtime.async(() -> "val");
+                runtime.start(() -> "val");
             } catch (IllegalStateException e) {
                 // Expected after shutdown
             }
@@ -176,7 +182,7 @@ class ConcurrencyStressTest {
         for (int i = 0; i < count; i++) {
             threadLocal.set("context-" + i);
             final int index = i;
-            tasks[i] = runtime.async(() -> {
+            tasks[i] = runtime.start(() -> {
                 assertEquals("context-" + index, threadLocal.get());
                 return "ok";
             });
@@ -184,7 +190,7 @@ class ConcurrencyStressTest {
         threadLocal.remove();
 
         for (int i = 0; i < count; i++) {
-            assertEquals("ok", runtime.await(tasks[i]));
+            assertEquals("ok", tasks[i].await());
         }
         runtime.close();
     }
@@ -194,7 +200,7 @@ class ConcurrencyStressTest {
         int iterations = getIterations();
         for (int i = 0; i < iterations; i++) {
             CountDownLatch started = new CountDownLatch(1);
-            Async<String> task = VT.async(() -> {
+            Async<String> task = Async.start(() -> {
                 started.countDown();
                 throw new RuntimeException("fail");
             });
@@ -283,9 +289,9 @@ class ConcurrencyStressTest {
         int iterations = getIterations();
         for (int i = 0; i < iterations; i++) {
             AsyncRuntime runtime = AsyncRuntime.builder().build();
-            Async<String> task = runtime.async(() -> "value");
+            Async<String> task = runtime.start(() -> "value");
 
-            assertEquals("value", runtime.await(task));
+            assertEquals("value", task.await());
 
             // Immediately check status
             assertTrue(task.isDone(), "task.isDone() must be true immediately after await returns");

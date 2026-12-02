@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 /**
  * Exception thrown when the thread awaiting a task is interrupted.

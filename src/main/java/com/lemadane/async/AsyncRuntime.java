@@ -1,6 +1,4 @@
-package vt.async.await;
-
-import vt.async.await.internal.VirtualThreadLauncher;
+package com.lemadane.async;
 
 import java.time.Duration;
 import java.util.Collection;
@@ -10,6 +8,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+
+import com.lemadane.async.internal.VirtualThreadLauncher;
 
 /**
  * Configurable, injectable runtime for launching and awaiting virtual thread tasks.
@@ -55,8 +55,8 @@ public final class AsyncRuntime implements AutoCloseable {
      * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> Async<T> async(Callable<? extends T> operation) {
-        return async(null, operation);
+    public <T> Async<T> start(Callable<? extends T> operation) {
+        return start(null, operation);
     }
 
     /**
@@ -68,7 +68,7 @@ public final class AsyncRuntime implements AutoCloseable {
      * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> Async<T> async(String taskName, Callable<? extends T> operation) {
+    public <T> Async<T> start(String taskName, Callable<? extends T> operation) {
         Async<T> task = createUnstartedTask(taskName, operation);
         task.start();
         return task;
@@ -185,8 +185,8 @@ public final class AsyncRuntime implements AutoCloseable {
      * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public Async<Void> async(Runnable operation) {
-        return async(null, operation);
+    public Async<Void> start(Runnable operation) {
+        return start(null, operation);
     }
 
     /**
@@ -197,55 +197,12 @@ public final class AsyncRuntime implements AutoCloseable {
      * @return a Async representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public Async<Void> async(String taskName, Runnable operation) {
+    public Async<Void> start(String taskName, Runnable operation) {
         Objects.requireNonNull(operation, "operation");
-        return async(taskName, () -> {
+        return start(taskName, () -> {
             operation.run();
             return null;
         });
-    }
-
-    /**
-     * Awaits completion of the given task.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @return the result of the task
-     */
-    public <T> T await(Async<T> task) {
-        Objects.requireNonNull(task, "task");
-        return task.await();
-    }
-
-    /**
-     * Awaits completion of the given task up to the specified timeout.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @param timeout maximum duration to wait
-     * @return the result of the task
-     */
-    public <T> T await(Async<T> task, Duration timeout) {
-        Objects.requireNonNull(task, "task");
-        return task.await(timeout);
-    }
-
-    /**
-     * Awaits completion of the given task up to the specified timeout, and cancels the task if it times out.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @param timeout maximum duration to wait
-     * @return the result of the task
-     */
-    public <T> T awaitAndCancel(Async<T> task, Duration timeout) {
-        Objects.requireNonNull(task, "task");
-        try {
-            return await(task, timeout);
-        } catch (AsyncTimeoutException e) {
-            task.cancel(true);
-            throw e;
-        }
     }
 
     /**
@@ -378,7 +335,7 @@ public final class AsyncRuntime implements AutoCloseable {
                 Async.State state = task.lifecycleState();
                 if (state == Async.State.FAILED) {
                     try {
-                        task.await();
+                        task.awaitOutcome();
                     } catch (Throwable t) {
                         if (failure.compareAndSet(null, t)) {
                             for (Async<? extends T> other : tasks) {
@@ -432,7 +389,7 @@ public final class AsyncRuntime implements AutoCloseable {
 
         List<T> results = new java.util.ArrayList<>(tasks.size());
         for (Async<? extends T> task : tasks) {
-            results.add(task.await());
+            results.add(task.awaitOutcome());
         }
         return results;
     }
@@ -464,7 +421,7 @@ public final class AsyncRuntime implements AutoCloseable {
                 Async.State state = task.lifecycleState();
                 if (state == Async.State.SUCCESS) {
                     try {
-                        T value = task.await();
+                        T value = task.awaitOutcome();
                         if (hasSuccess.compareAndSet(false, true)) {
                             successValue.set(value);
                             for (Async<? extends T> other : tasks) {
@@ -483,7 +440,7 @@ public final class AsyncRuntime implements AutoCloseable {
                     }
                 } else {
                     try {
-                        task.await();
+                        task.awaitOutcome();
                     } catch (Throwable t) {
                         failures.add(t);
                     }
@@ -549,7 +506,7 @@ public final class AsyncRuntime implements AutoCloseable {
         }
 
         Async<? extends T> completed = firstCompleted.get();
-        return completed.await();
+        return completed.awaitOutcome();
     }
 
     /**

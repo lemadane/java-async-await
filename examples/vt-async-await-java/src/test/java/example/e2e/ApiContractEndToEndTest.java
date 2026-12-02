@@ -6,7 +6,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import vt.async.await.*;
+
+import com.lemadane.async.*;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -89,15 +90,15 @@ class ApiContractEndToEndTest {
         CountDownLatch releaseListener = new CountDownLatch(1);
         IllegalStateException failure = new IllegalStateException("payment rejected");
         AtomicReference<Throwable> observed = new AtomicReference<>();
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         try (ExecutorService callers = Executors.newVirtualThreadPerTaskExecutor()) {
-            Async<String> task = scope.async(() -> { finishOperation.await(); throw failure; });
+            Async<String> task = scope.start(() -> { finishOperation.await(); throw failure; });
             task.onComplete(() -> {
                 try {
                     switch (awaitMode) {
-                        case 0 -> scope.await(task);
-                        case 1 -> scope.await(task, Duration.ofSeconds(1));
-                        case 2 -> scope.awaitAndCancel(task, Duration.ofSeconds(1));
+                        case 0 -> task.await();
+                        case 1 -> task.await(Duration.ofSeconds(1));
+                        case 2 -> task.awaitAndCancel(Duration.ofSeconds(1));
                         default -> throw new AssertionError();
                     }
                 } catch (Throwable e) { observed.set(e); }
@@ -125,16 +126,46 @@ class ApiContractEndToEndTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         IllegalArgumentException failure = new IllegalArgumentException("bad order");
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         try {
-            Async<String> task = scope.async(() -> { complete.await(); throw failure; });
+            Async<String> task = scope.start(() -> { complete.await(); throw failure; });
             task.onComplete(() -> { entered.countDown(); waitFor(release); });
             complete.countDown();
             assertTrue(entered.await(3, TimeUnit.SECONDS));
-            assertThrows(AsyncTimeoutException.class, () -> scope.await(task, Duration.ZERO));
+            assertThrows(AsyncTimeoutException.class, () -> task.await(Duration.ZERO));
             release.countDown();
             assertSame(failure, assertThrows(IllegalArgumentException.class, scope::close));
         } finally { release.countDown(); scope.close(); }
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void interruptedInstanceAwaitLeavesScopeFailureUnobserved(boolean timed) throws Exception {
+        CountDownLatch complete = new CountDownLatch(1);
+        CountDownLatch listenerEntered = new CountDownLatch(1);
+        CountDownLatch releaseListener = new CountDownLatch(1);
+        IllegalStateException failure = new IllegalStateException("unconsumed failure");
+        AsyncScope scope = Async.scope();
+        try {
+            Async<String> async = scope.start(() -> { complete.await(); throw failure; });
+            async.onComplete(() -> { listenerEntered.countDown(); waitFor(releaseListener); });
+            complete.countDown();
+            assertTrue(listenerEntered.await(3, TimeUnit.SECONDS));
+            Thread.currentThread().interrupt();
+            try {
+                assertThrows(AsyncInterruptedException.class, () -> {
+                    if (timed) async.await(Duration.ofSeconds(1));
+                    else async.await();
+                });
+                assertTrue(Thread.currentThread().isInterrupted());
+            } finally {
+                Thread.interrupted();
+            }
+            releaseListener.countDown();
+            assertSame(failure, assertThrows(IllegalStateException.class, scope::close));
+        } finally {
+            releaseListener.countDown();
+            scope.close();
+        }
     }
 
     @Test
@@ -145,7 +176,7 @@ class ApiContractEndToEndTest {
             try { work.run(); } finally { tenant.remove(); }
         };
         try (AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build()) {
-            assertEquals("tenant-A", runtime.scoped(scope -> scope.await(scope.async(tenant::get))));
+            assertEquals("tenant-A", runtime.scoped(scope -> scope.start(tenant::get).await()));
             AtomicReference<AsyncScope> scopeRef = new AtomicReference<>();
             IOException failure = new IOException("request failed");
             assertSame(failure, assertThrows(AsyncExecutionException.class, () -> runtime.scoped(scope -> {
@@ -160,11 +191,11 @@ class ApiContractEndToEndTest {
     @Test
     void ordinaryTypedListsWorkThroughAllFacadesAndSnapshotsAreImmutable() {
         try (AsyncRuntime runtime = AsyncRuntime.builder().build(); AsyncScope scope = runtime.scope()) {
-            List<Async<String>> tasks = List.of(scope.async(() -> "quote"));
-            assertEquals(List.of("quote"), VT.all(tasks));
-            assertEquals("quote", VT.any(tasks));
-            assertEquals("quote", VT.race(tasks));
-            assertEquals(tasks, VT.allSettled(tasks));
+            List<Async<String>> tasks = List.of(scope.start(() -> "quote"));
+            assertEquals(List.of("quote"), Async.all(tasks));
+            assertEquals("quote", Async.any(tasks));
+            assertEquals("quote", Async.race(tasks));
+            assertEquals(tasks, Async.allSettled(tasks));
             assertEquals(List.of("quote"), runtime.all(tasks));
             assertEquals("quote", runtime.any(tasks));
             assertEquals("quote", runtime.race(tasks));
@@ -175,7 +206,7 @@ class ApiContractEndToEndTest {
             assertEquals(tasks, scope.allSettled(tasks));
             assertThrows(UnsupportedOperationException.class, () -> scope.allSettled(tasks).clear());
             List<AsyncOutcome<String>> expected = List.of(new AsyncOutcome.Success<>("quote"));
-            assertEquals(expected, VT.settledResults(tasks));
+            assertEquals(expected, Async.settledResults(tasks));
             assertEquals(expected, runtime.settledResults(tasks));
             assertEquals(expected, scope.settledResults(tasks));
         }
@@ -185,9 +216,9 @@ class ApiContractEndToEndTest {
     void settledSnapshotsRetainNullSuccessOriginalFailureAndCancellation() {
         try (AsyncRuntime runtime = AsyncRuntime.builder().build(); AsyncScope scope = runtime.scope()) {
             IOException cause = new IOException("offline");
-            Async<String> success = scope.async(() -> (String) null);
-            Async<String> failure = scope.async(() -> { throw cause; });
-            Async<String> cancelled = scope.async(() -> { new CountDownLatch(1).await(); return "late"; });
+            Async<String> success = scope.start(() -> (String) null);
+            Async<String> failure = scope.start(() -> { throw cause; });
+            Async<String> cancelled = scope.start(() -> { new CountDownLatch(1).await(); return "late"; });
             cancelled.cancel();
             List<Async<String>> tasks = List.of(success, failure, cancelled);
             List<AsyncOutcome<String>> result = scope.settledResults(tasks);
@@ -207,8 +238,8 @@ class ApiContractEndToEndTest {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        try (AsyncScope scope = VT.scope()) {
-            Async<String> task = scope.async(() -> {
+        try (AsyncScope scope = Async.scope()) {
+            Async<String> task = scope.start(() -> {
                 entered.countDown();
                 try { release.await(); }
                 catch (InterruptedException e) { interrupted.countDown(); release.await(); }
@@ -313,11 +344,11 @@ class ApiContractEndToEndTest {
             tenant.set("customer-A");
             String response = runtime.scoped(scope -> {
                 completedScope.set(scope);
-                Async<String> payment = scope.async(() -> {
+                Async<String> payment = scope.start(() -> {
                     assertEquals("customer-A", tenant.get());
                     throw new IOException("card declined");
                 });
-                try { return scope.await(payment); }
+                try { return payment.await(); }
                 catch (AsyncExecutionException e) {
                     assertEquals("card declined", e.getCause().getMessage());
                     return "payment required";
@@ -334,9 +365,9 @@ class ApiContractEndToEndTest {
     void batchEndpointRendersMixedOutcomesAndRetainsSnapshotsAfterInputChanges() {
         try (AsyncRuntime runtime = AsyncRuntime.builder().build()) {
             List<AsyncOutcome<String>> outcomes = runtime.scoped(scope -> {
-                Async<String> delivered = scope.async(() -> "receipt-42");
-                Async<String> failed = scope.async(() -> { throw new IOException("mailbox offline"); });
-                Async<String> cancelled = scope.async(() -> { new CountDownLatch(1).await(); return "late"; });
+                Async<String> delivered = scope.start(() -> "receipt-42");
+                Async<String> failed = scope.start(() -> { throw new IOException("mailbox offline"); });
+                Async<String> cancelled = scope.start(() -> { new CountDownLatch(1).await(); return "late"; });
                 cancelled.cancel();
                 ArrayList<Async<String>> submissions = new ArrayList<>(
                         List.of(delivered, failed, cancelled));

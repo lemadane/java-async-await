@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 /**
  * Functional interface for decorating task operations.

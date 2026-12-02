@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 /**
  * Exception thrown when an asynchronous task fails with a checked exception.

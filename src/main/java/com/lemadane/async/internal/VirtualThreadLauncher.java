@@ -1,4 +1,4 @@
-package vt.async.await.internal;
+package com.lemadane.async.internal;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;

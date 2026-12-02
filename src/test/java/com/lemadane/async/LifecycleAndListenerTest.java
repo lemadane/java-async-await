@@ -1,6 +1,12 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncDecorator;
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -44,8 +50,8 @@ class LifecycleAndListenerTest {
         TestDecorator decorator = new TestDecorator();
         AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build();
 
-        Async<String> task = runtime.async(() -> "success");
-        assertEquals("success", runtime.await(task));
+        Async<String> task = runtime.start(() -> "success");
+        assertEquals("success", task.await());
         assertEquals(Async.State.SUCCESS, task.lifecycleState());
         assertTrue(decorator.runCalled.get());
 
@@ -57,11 +63,11 @@ class LifecycleAndListenerTest {
         TestDecorator decorator = new TestDecorator();
         AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build();
 
-        Async<String> task = runtime.async(() -> {
+        Async<String> task = runtime.start(() -> {
             throw new RuntimeException("operation failure");
         });
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> runtime.await(task));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> task.await());
         assertEquals("operation failure", ex.getMessage());
         assertEquals(Async.State.FAILED, task.lifecycleState());
         assertTrue(decorator.runCalled.get());
@@ -75,9 +81,9 @@ class LifecycleAndListenerTest {
         decorator.setupFailed.set(true);
         AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build();
 
-        Async<String> task = runtime.async(() -> "never run");
+        Async<String> task = runtime.start(() -> "never run");
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> runtime.await(task));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> task.await());
         assertEquals("setup failure", ex.getMessage());
         assertEquals(Async.State.FAILED, task.lifecycleState());
         assertFalse(decorator.runCalled.get());
@@ -91,9 +97,9 @@ class LifecycleAndListenerTest {
         decorator.cleanupFailed.set(true);
         AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build();
 
-        Async<String> task = runtime.async(() -> "user success");
+        Async<String> task = runtime.start(() -> "user success");
 
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> runtime.await(task));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> task.await());
         assertEquals("cleanup failure", ex.getMessage());
         assertEquals(Async.State.FAILED, task.lifecycleState());
         assertTrue(decorator.runCalled.get());
@@ -107,11 +113,11 @@ class LifecycleAndListenerTest {
         decorator.cleanupFailed.set(true);
         AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(decorator).build();
 
-        Async<String> task = runtime.async(() -> {
+        Async<String> task = runtime.start(() -> {
             throw new IOException("user failure");
         });
 
-        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> runtime.await(task));
+        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> task.await());
         assertEquals("user failure", ex.getCause().getMessage());
         assertEquals(Async.State.FAILED, task.lifecycleState());
 
@@ -142,7 +148,7 @@ class LifecycleAndListenerTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
 
-        Async<String> task = runtime.async(() -> {
+        Async<String> task = runtime.start(() -> {
             started.countDown();
             release.await();
             return "ok";
@@ -160,8 +166,8 @@ class LifecycleAndListenerTest {
     @Test
     void testCancelAfterSuccess() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> "success");
-        assertEquals("success", runtime.await(task));
+        Async<String> task = runtime.start(() -> "success");
+        assertEquals("success", task.await());
 
         assertFalse(task.cancel(true));
         assertEquals(Async.State.SUCCESS, task.lifecycleState());
@@ -172,10 +178,10 @@ class LifecycleAndListenerTest {
     @Test
     void testCancelAfterFailure() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> {
+        Async<String> task = runtime.start(() -> {
             throw new RuntimeException("fail");
         });
-        assertThrows(RuntimeException.class, () -> runtime.await(task));
+        assertThrows(RuntimeException.class, () -> task.await());
 
         assertFalse(task.cancel(true));
         assertEquals(Async.State.FAILED, task.lifecycleState());
@@ -186,8 +192,8 @@ class LifecycleAndListenerTest {
     @Test
     void testNoRunningTaskRemainsRunningAfterCompletion() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> "done");
-        assertEquals("done", runtime.await(task));
+        Async<String> task = runtime.start(() -> "done");
+        assertEquals("done", task.await());
         assertFalse(task.isRunning());
         runtime.close();
     }
@@ -197,12 +203,12 @@ class LifecycleAndListenerTest {
     @Test
     void testListenerExecutesOnceAfterSuccess() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> "success");
+        Async<String> task = runtime.start(() -> "success");
 
         AtomicInteger count = new AtomicInteger(0);
         task.onComplete(count::incrementAndGet);
 
-        assertEquals("success", runtime.await(task));
+        assertEquals("success", task.await());
         assertEquals(1, count.get());
         runtime.close();
     }
@@ -210,14 +216,14 @@ class LifecycleAndListenerTest {
     @Test
     void testListenerExecutesOnceAfterFailure() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> {
+        Async<String> task = runtime.start(() -> {
             throw new RuntimeException("fail");
         });
 
         AtomicInteger count = new AtomicInteger(0);
         task.onComplete(count::incrementAndGet);
 
-        assertThrows(RuntimeException.class, () -> runtime.await(task));
+        assertThrows(RuntimeException.class, () -> task.await());
         assertEquals(1, count.get());
         runtime.close();
     }
@@ -238,7 +244,7 @@ class LifecycleAndListenerTest {
     @Test
     void testListenerFailingDoesNotBlockOthers() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> "ok");
+        Async<String> task = runtime.start(() -> "ok");
 
         AtomicInteger count = new AtomicInteger(0);
         task.onComplete(() -> {
@@ -246,7 +252,7 @@ class LifecycleAndListenerTest {
         });
         task.onComplete(count::incrementAndGet);
 
-        assertEquals("ok", runtime.await(task));
+        assertEquals("ok", task.await());
         assertEquals(1, count.get());
         runtime.close();
     }
@@ -254,8 +260,8 @@ class LifecycleAndListenerTest {
     @Test
     void testListenerAddedAfterCompletionExecutesImmediately() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> task = runtime.async(() -> "ok");
-        assertEquals("ok", runtime.await(task));
+        Async<String> task = runtime.start(() -> "ok");
+        assertEquals("ok", task.await());
 
         AtomicInteger count = new AtomicInteger(0);
         task.onComplete(count::incrementAndGet);
@@ -274,10 +280,10 @@ class LifecycleAndListenerTest {
         AsyncRuntime r1 = AsyncRuntime.builder().taskDecorator(decorator1).build();
         AsyncRuntime r2 = AsyncRuntime.builder().taskDecorator(decorator2).build();
 
-        Async<String> t1 = r1.async(() -> "one");
-        Async<String> t2 = r2.async(() -> "two");
+        Async<String> t1 = r1.start(() -> "one");
+        Async<String> t2 = r2.start(() -> "two");
 
-        assertThrows(RuntimeException.class, () -> VT.all(Arrays.asList(t1, t2)));
+        assertThrows(RuntimeException.class, () -> Async.all(Arrays.asList(t1, t2)));
         assertTrue(t1.isCancelled() || t1.isDone());
         assertEquals(Async.State.FAILED, t2.lifecycleState());
 
@@ -294,10 +300,10 @@ class LifecycleAndListenerTest {
         AsyncRuntime r1 = AsyncRuntime.builder().taskDecorator(decorator1).build();
         AsyncRuntime r2 = AsyncRuntime.builder().taskDecorator(decorator2).build();
 
-        Async<String> t1 = r1.async(() -> "one");
-        Async<String> t2 = r2.async(() -> "two");
+        Async<String> t1 = r1.start(() -> "one");
+        Async<String> t2 = r2.start(() -> "two");
 
-        assertThrows(RuntimeException.class, () -> VT.all(Arrays.asList(t1, t2)));
+        assertThrows(RuntimeException.class, () -> Async.all(Arrays.asList(t1, t2)));
         assertTrue(t1.isCancelled() || t1.isDone());
         assertEquals(Async.State.FAILED, t2.lifecycleState());
 
@@ -308,10 +314,10 @@ class LifecycleAndListenerTest {
     @Test
     void testAnyEarlyFailureLaterSuccess() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
-        Async<String> t1 = runtime.async(() -> {
+        Async<String> t1 = runtime.start(() -> {
             throw new RuntimeException("fail fast");
         });
-        Async<String> t2 = runtime.async(() -> {
+        Async<String> t2 = runtime.start(() -> {
             Thread.sleep(50);
             return "success";
         });
@@ -325,13 +331,13 @@ class LifecycleAndListenerTest {
     void testRepeatedAwaitOwnershipValidity() {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
         try (AsyncScope scope = runtime.scope()) {
-            Async<String> task = scope.async(() -> "val");
+            Async<String> task = scope.start(() -> "val");
 
             // First await
-            assertEquals("val", scope.await(task));
+            assertEquals("val", task.await());
 
             // Second await should also succeed and not throw IllegalArgumentException!
-            assertEquals("val", scope.await(task));
+            assertEquals("val", task.await());
         }
         runtime.close();
     }

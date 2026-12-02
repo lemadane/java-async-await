@@ -1,6 +1,12 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.AggregateException;
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncScope;
+
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
@@ -13,11 +19,11 @@ class CombinatorTest {
 
     @Test
     void testAllSuccess() {
-        Async<String> t1 = VT.async(() -> "one");
-        Async<String> t2 = VT.async(() -> "two");
-        Async<String> t3 = VT.async(() -> "three");
+        Async<String> t1 = Async.start(() -> "one");
+        Async<String> t2 = Async.start(() -> "two");
+        Async<String> t3 = Async.start(() -> "three");
 
-        List<String> results = VT.all(Arrays.asList(t1, t2, t3));
+        List<String> results = Async.all(Arrays.asList(t1, t2, t3));
         assertEquals(Arrays.asList("one", "two", "three"), results);
     }
 
@@ -26,7 +32,7 @@ class CombinatorTest {
         CountDownLatch runLatch = new CountDownLatch(1);
         CountDownLatch cancelLatch = new CountDownLatch(1);
 
-        Async<String> t1 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> {
             runLatch.countDown();
             try {
                 Thread.sleep(5000);
@@ -36,13 +42,13 @@ class CombinatorTest {
             return "slow";
         });
 
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t2 = Async.start(() -> {
             runLatch.await();
             throw new IOException("immediate fail");
         });
 
         AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> {
-            VT.all(Arrays.asList(t1, t2));
+            Async.all(Arrays.asList(t1, t2));
         });
 
         assertInstanceOf(IOException.class, ex.getCause());
@@ -57,7 +63,7 @@ class CombinatorTest {
         CountDownLatch runLatch = new CountDownLatch(1);
         CountDownLatch cancelLatch = new CountDownLatch(1);
 
-        Async<String> t1 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> {
             runLatch.countDown();
             try {
                 Thread.sleep(5000);
@@ -67,12 +73,12 @@ class CombinatorTest {
             return "slow";
         });
 
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t2 = Async.start(() -> {
             runLatch.await();
             return "fast success";
         });
 
-        String result = VT.any(Arrays.asList(t1, t2));
+        String result = Async.any(Arrays.asList(t1, t2));
         assertEquals("fast success", result);
 
         assertTrue(cancelLatch.await(2, TimeUnit.SECONDS), "Slow task should be cancelled");
@@ -81,15 +87,15 @@ class CombinatorTest {
 
     @Test
     void testAnyAllFail() {
-        Async<String> t1 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> {
             throw new IllegalArgumentException("fail 1");
         });
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t2 = Async.start(() -> {
             throw new IOException("fail 2");
         });
 
         AggregateException ex = assertThrows(AggregateException.class, () -> {
-            VT.any(Arrays.asList(t1, t2));
+            Async.any(Arrays.asList(t1, t2));
         });
 
         assertEquals("All tasks failed", ex.getMessage());
@@ -101,7 +107,7 @@ class CombinatorTest {
         CountDownLatch runLatch = new CountDownLatch(1);
         CountDownLatch cancelLatch = new CountDownLatch(1);
 
-        Async<String> t1 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> {
             runLatch.countDown();
             try {
                 Thread.sleep(5000);
@@ -111,12 +117,12 @@ class CombinatorTest {
             return "slow";
         });
 
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t2 = Async.start(() -> {
             runLatch.await();
             return "fast race win";
         });
 
-        String result = VT.race(Arrays.asList(t1, t2));
+        String result = Async.race(Arrays.asList(t1, t2));
         assertEquals("fast race win", result);
 
         assertTrue(cancelLatch.await(2, TimeUnit.SECONDS), "Slow task should be cancelled");
@@ -128,7 +134,7 @@ class CombinatorTest {
         CountDownLatch runLatch = new CountDownLatch(1);
         CountDownLatch cancelLatch = new CountDownLatch(1);
 
-        Async<String> t1 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> {
             runLatch.countDown();
             try {
                 Thread.sleep(5000);
@@ -138,13 +144,13 @@ class CombinatorTest {
             return "slow";
         });
 
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t2 = Async.start(() -> {
             runLatch.await();
             throw new RuntimeException("fast fail");
         });
 
         RuntimeException ex = assertThrows(RuntimeException.class, () -> {
-            VT.race(Arrays.asList(t1, t2));
+            Async.race(Arrays.asList(t1, t2));
         });
 
         assertEquals("fast fail", ex.getMessage());
@@ -154,17 +160,17 @@ class CombinatorTest {
 
     @Test
     void testAllSettled() {
-        Async<String> t1 = VT.async(() -> "success");
-        Async<String> t2 = VT.async(() -> {
+        Async<String> t1 = Async.start(() -> "success");
+        Async<String> t2 = Async.start(() -> {
             throw new RuntimeException("fail");
         });
-        Async<String> t3 = VT.async(() -> {
+        Async<String> t3 = Async.start(() -> {
             Thread.sleep(5000);
             return "never";
         });
         t3.cancel(true);
 
-        Collection<Async<? extends String>> settled = VT.allSettled(Arrays.asList(t1, t2, t3));
+        Collection<Async<? extends String>> settled = Async.allSettled(Arrays.asList(t1, t2, t3));
         assertEquals(3, settled.size());
         assertTrue(t1.isDone() && !t1.isCancelled());
         assertTrue(t2.isDone() && t2.lifecycleState() == Async.State.FAILED);
@@ -173,9 +179,9 @@ class CombinatorTest {
 
     @Test
     void testScopeOwnershipValidation() {
-        try (AsyncScope scope1 = VT.scope()) {
-            Async<String> task1 = scope1.async(() -> "scope 1");
-            try (AsyncScope scope2 = VT.scope()) {
+        try (AsyncScope scope1 = Async.scope()) {
+            Async<String> task1 = scope1.start(() -> "scope 1");
+            try (AsyncScope scope2 = Async.scope()) {
                 assertThrows(IllegalArgumentException.class, () -> {
                     scope2.all(Arrays.asList(task1));
                 });

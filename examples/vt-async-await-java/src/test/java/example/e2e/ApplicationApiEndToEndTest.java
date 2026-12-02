@@ -6,7 +6,8 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import vt.async.await.*;
+
+import com.lemadane.async.*;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -48,32 +49,18 @@ class ApplicationApiEndToEndTest {
         }
         Async<String> fetch(String name, Callable<String> backend) {
             Async<String> task = switch (api) {
-                case STATIC -> VT.async(name, backend);
-                case RUNTIME -> runtime.async(name, backend);
-                case SCOPE -> scope.async(name, backend);
+                case STATIC -> Async.start(name, backend);
+                case RUNTIME -> runtime.start(name, backend);
+                case SCOPE -> scope.start(name, backend);
             };
             requests.add(task);
             return task;
         }
-        String await(Async<String> task) {
-            return switch (api) {
-                case STATIC -> VT.await(task);
-                case RUNTIME -> runtime.await(task);
-                case SCOPE -> scope.await(task);
-            };
-        }
-        String await(Async<String> task, Duration timeout, boolean cancel) {
-            return switch (api) {
-                case STATIC -> cancel ? VT.awaitAndCancel(task, timeout) : VT.await(task, timeout);
-                case RUNTIME -> cancel ? runtime.awaitAndCancel(task, timeout) : runtime.await(task, timeout);
-                case SCOPE -> cancel ? scope.awaitAndCancel(task, timeout) : scope.await(task, timeout);
-            };
-        }
         Object collect(Join join, Collection<Async<? extends String>> tasks) {
             return switch (api) {
                 case STATIC -> switch (join) {
-                    case ALL -> VT.all(tasks); case ANY -> VT.any(tasks);
-                    case RACE -> VT.race(tasks); case SETTLED -> VT.allSettled(tasks);
+                    case ALL -> Async.all(tasks); case ANY -> Async.any(tasks);
+                    case RACE -> Async.race(tasks); case SETTLED -> Async.allSettled(tasks);
                 };
                 case RUNTIME -> switch (join) {
                     case ALL -> runtime.all(tasks); case ANY -> runtime.any(tasks);
@@ -130,9 +117,9 @@ class ApplicationApiEndToEndTest {
             a.onComplete(audited::incrementAndGet);
             stock.release.countDown(); price.release.countDown();
             assertEquals(List.of("stock", "price"), app.collect(Join.ALL, List.of(a, b)));
-            assertEquals("stock", app.await(a));
-            assertEquals("price", app.await(b, BUDGET, false));
-            assertEquals("price", app.await(b, BUDGET, true));
+            assertEquals("stock", a.await());
+            assertEquals("price", b.await(BUDGET));
+            assertEquals("price", b.awaitAndCancel(BUDGET));
             assertEquals(1, audited.get());
             a.onComplete(audited::incrementAndGet);
             assertEquals(2, audited.get());
@@ -213,14 +200,17 @@ class ApplicationApiEndToEndTest {
                 Async<String> task = app.fetch("payment", backend);
                 backend.started();
                 AsyncTimeoutException failure = assertThrows(AsyncTimeoutException.class,
-                        () -> app.await(task, Duration.ZERO, cancel));
+                        () -> {
+                            if (cancel) task.awaitAndCancel(Duration.ZERO);
+                            else task.await(Duration.ZERO);
+                        });
                 assertEquals("payment", failure.taskName());
                 assertEquals(Duration.ZERO, failure.timeout());
                 assertInstanceOf(TimeoutException.class, failure.getCause());
                 assertEquals(cancel, task.isCancelled());
                 if (!cancel) {
                     backend.release.countDown();
-                    assertEquals("receipt", app.await(task));
+                    assertEquals("receipt", task.await());
                 } else {
                     backend.stopped();
                     assertTrue(backend.interrupted.get());
@@ -268,7 +258,7 @@ class ApplicationApiEndToEndTest {
     @ParameterizedTest @EnumSource(Api.class)
     void applicationReceivesNullResultsAndOriginalFailures(Api api) throws Exception {
         try (Checkout app = new Checkout(api)) {
-            assertNull(app.await(app.fetch("optional-discount", () -> null)));
+            assertNull(app.fetch("optional-discount", () -> null).await());
             IllegalArgumentException invalid = new IllegalArgumentException("invalid order");
             IOException offline = new IOException("offline");
             AssertionError fatal = new AssertionError("backend invariant");
@@ -277,10 +267,10 @@ class ApplicationApiEndToEndTest {
                     if (cause instanceof Error error) throw error;
                     throw (Exception) cause;
                 });
-                Throwable actual = assertThrows(Throwable.class, () -> app.await(task));
+                Throwable actual = assertThrows(Throwable.class, () -> task.await());
                 if (cause == offline) assertSame(cause, assertInstanceOf(AsyncExecutionException.class, actual).getCause());
                 else assertSame(cause, actual);
-                Throwable timed = assertThrows(Throwable.class, () -> app.await(task, BUDGET, false));
+                Throwable timed = assertThrows(Throwable.class, () -> task.await(BUDGET));
                 if (cause == offline) assertSame(cause, timed.getCause());
                 else assertSame(cause, timed);
             }
@@ -297,7 +287,7 @@ class ApplicationApiEndToEndTest {
                 Thread waiter = Thread.ofVirtual().start(() -> {
                     try {
                         Thread.currentThread().interrupt();
-                        if (timed) app.await(task, BUDGET, false); else app.await(task);
+                        if (timed) task.await(BUDGET); else task.await();
                         result.complete(false);
                     } catch (AsyncInterruptedException expected) {
                         result.complete(Thread.currentThread().isInterrupted());
@@ -342,16 +332,16 @@ class ApplicationApiEndToEndTest {
     void everySubmissionOverloadExecutesApplicationWork() {
         AtomicInteger audit = new AtomicInteger();
         Runnable record = audit::incrementAndGet;
-        try (AsyncRuntime runtime = AsyncRuntime.builder().build(); AsyncScope scope = VT.scope()) {
-            assertEquals("static", VT.await(VT.async(() -> "static")));
-            assertEquals("runtime", runtime.await(runtime.async(() -> "runtime")));
-            assertEquals("scope", scope.await(scope.async(() -> "scope")));
-            assertNull(VT.await(VT.async(record)));
-            assertNull(VT.await(VT.async("audit", record)));
-            assertNull(runtime.await(runtime.async(record)));
-            assertNull(runtime.await(runtime.async("audit", record)));
-            assertNull(scope.await(scope.async(record)));
-            assertNull(scope.await(scope.async("audit", record)));
+        try (AsyncRuntime runtime = AsyncRuntime.builder().build(); AsyncScope scope = Async.scope()) {
+            assertEquals("static", Async.start(() -> "static").await());
+            assertEquals("runtime", runtime.start(() -> "runtime").await());
+            assertEquals("scope", scope.start(() -> "scope").await());
+            assertNull(Async.start(record).await());
+            assertNull(Async.start("audit", record).await());
+            assertNull(runtime.start(record).await());
+            assertNull(runtime.start("audit", record).await());
+            assertNull(scope.start(record).await());
+            assertNull(scope.start("audit", record).await());
             assertEquals(6, audit.get());
         }
     }
@@ -384,7 +374,7 @@ class ApplicationApiEndToEndTest {
             assertFalse(cancelled.cancel(true));
             assertEquals(1, deliveries.get());
             IOException unavailable = new IOException("storage unavailable");
-            Async<String> failed = runtime.async(() -> { throw unavailable; });
+            Async<String> failed = runtime.start(() -> { throw unavailable; });
             assertSame(unavailable, assertThrows(ExecutionException.class, failed::get).getCause());
             assertSame(unavailable, failed.exceptionNow());
             assertThrows(IllegalStateException.class, failed::resultNow);
@@ -396,8 +386,8 @@ class ApplicationApiEndToEndTest {
         for (boolean checked : List.of(false, true)) {
             try (Backend backend = new Backend("unused")) {
                 Exception failure = checked ? new IOException("checkout failed") : new IllegalArgumentException("bad order");
-                RuntimeException actual = assertThrows(RuntimeException.class, () -> VT.scoped(scope -> {
-                    scope.async("reserve", backend);
+                RuntimeException actual = assertThrows(RuntimeException.class, () -> Async.scoped(scope -> {
+                    scope.start("reserve", backend);
                     backend.started();
                     throw failure;
                 }));
@@ -406,30 +396,30 @@ class ApplicationApiEndToEndTest {
                 backend.stopped(); assertTrue(backend.interrupted.get());
             }
         }
-        assertEquals("receipt", VT.scoped(scope -> scope.await(scope.async(() -> "receipt"))));
-        try (AsyncScope first = VT.scope(); AsyncScope second = VT.scope()) {
-            Async<String> foreign = first.async(() -> "foreign");
-            assertThrows(IllegalArgumentException.class, () -> second.await(foreign));
+        assertEquals("receipt", Async.scoped(scope -> scope.start(() -> "receipt").await()));
+        try (AsyncScope first = Async.scope(); AsyncScope second = Async.scope()) {
+            Async<String> foreign = first.start(() -> "foreign");
+            assertThrows(IllegalArgumentException.class, () -> second.any(List.of(foreign)));
             assertThrows(IllegalArgumentException.class, () -> second.all(List.of(foreign)));
-            assertEquals("foreign", first.await(foreign));
+            assertEquals("foreign", foreign.await());
         }
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         try (Backend backend = new Backend("unused")) {
-            Async<String> task = scope.async(backend);
+            Async<String> task = scope.start(backend);
             backend.started(); scope.cancel(); scope.close(); scope.close();
             backend.stopped(); assertTrue(task.isCancelled()); assertTrue(scope.isClosed());
-            assertThrows(IllegalStateException.class, () -> scope.async(() -> "late"));
+            assertThrows(IllegalStateException.class, () -> scope.start(() -> "late"));
         } finally { scope.close(); }
     }
 
     @Test
     void requestScopeWaitsForCancelledBackendCleanupAcrossConcurrentClosers() throws Exception {
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch cleanupStarted = new CountDownLatch(1);
         CountDownLatch allowCleanup = new CountDownLatch(1);
         AtomicBoolean resourceClosed = new AtomicBoolean();
-        Async<String> reservation = scope.async("reservation", () -> {
+        Async<String> reservation = scope.start("reservation", () -> {
             entered.countDown();
             try {
                 new CountDownLatch(1).await();
@@ -448,7 +438,7 @@ class ApplicationApiEndToEndTest {
             try {
                 assertTrue(entered.await(3, TimeUnit.SECONDS));
                 assertThrows(AsyncTimeoutException.class,
-                        () -> scope.awaitAndCancel(reservation, Duration.ZERO));
+                        () -> reservation.awaitAndCancel(Duration.ZERO));
                 assertTrue(cleanupStarted.await(3, TimeUnit.SECONDS));
                 Future<?> firstClose = requests.submit(scope::close);
                 Future<?> secondClose = requests.submit(scope::close);
@@ -469,7 +459,7 @@ class ApplicationApiEndToEndTest {
     @Test
     void cancellingWithoutInterruptionLetsBackgroundSideEffectFinish() throws Exception {
         try (AsyncRuntime runtime = AsyncRuntime.builder().build(); Backend backend = new Backend("written")) {
-            Async<String> write = runtime.async("audit-write", backend);
+            Async<String> write = runtime.start("audit-write", backend);
             backend.started();
             assertTrue(write.cancel(false));
             assertThrows(CancellationException.class, write::await);
@@ -507,9 +497,9 @@ class ApplicationApiEndToEndTest {
             try (ExecutorService executor = Executors.newSingleThreadExecutor(); Backend backend = new Backend("late")) {
                 AsyncRuntime runtime = AsyncRuntime.builder().executorService(executor, owned).build();
                 try {
-                    Async<String> running = runtime.async("running", backend);
+                    Async<String> running = runtime.start("running", backend);
                     backend.started();
-                    Async<String> queued = runtime.async("queued", () -> "should not run");
+                    Async<String> queued = runtime.start("queued", () -> "should not run");
                     Async<String> deferred = runtime.createUnstartedTask("deferred", () -> "should not run");
                     runtime.close(); runtime.close();
                     backend.stopped();
@@ -517,7 +507,7 @@ class ApplicationApiEndToEndTest {
                     assertTrue(running.isCancelled()); assertTrue(queued.isCancelled());
                     assertThrows(CancellationException.class, queued::await);
                     assertThrows(IllegalStateException.class, deferred::start);
-                    assertThrows(IllegalStateException.class, () -> runtime.async(() -> "late"));
+                    assertThrows(IllegalStateException.class, () -> runtime.start(() -> "late"));
                     assertEquals(owned, executor.isShutdown());
                     if (!owned) assertEquals("usable", executor.submit(() -> "usable").get(3, TimeUnit.SECONDS));
                 } finally { runtime.close(); }
@@ -557,7 +547,7 @@ class ApplicationApiEndToEndTest {
                 .taskDecorator(tracing.andThen(audit).andThen(AsyncDecorator.identity()))
                 .uncaughtExceptionHandler((thread, failure) -> uncaught.set(failure)).build()) {
             tenant.set("customer-A");
-            Async<String> task = runtime.async("invoice", () -> {
+            Async<String> task = runtime.start("invoice", () -> {
                 assertTrue(Thread.currentThread().getName().startsWith("tenant-invoice-"));
                 return tenant.get();
             });
@@ -573,7 +563,7 @@ class ApplicationApiEndToEndTest {
             try (AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(operation -> () -> {
                 try { operation.run(); } finally { failCleanup.run(); }
             }).build()) {
-                Async<String> task = runtime.async(() -> { if (failBusiness) throw business; return "ok"; });
+                Async<String> task = runtime.start(() -> { if (failBusiness) throw business; return "ok"; });
                 if (failBusiness) {
                     assertSame(business, assertThrows(AsyncExecutionException.class, task::await).getCause());
                     assertArrayEquals(new Throwable[]{cleanup}, business.getSuppressed());
@@ -582,7 +572,7 @@ class ApplicationApiEndToEndTest {
         }
         try (AsyncRuntime runtime = AsyncRuntime.builder().taskDecorator(operation -> () -> { throw cleanup; }).build()) {
             AtomicBoolean ran = new AtomicBoolean();
-            Async<Void> task = runtime.async(() -> { ran.set(true); });
+            Async<Void> task = runtime.start(() -> { ran.set(true); });
             assertSame(cleanup, assertThrows(IllegalStateException.class, task::await));
             assertFalse(ran.get());
         }

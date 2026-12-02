@@ -1,8 +1,9 @@
 package vt.async.await.spring;
 
-import vt.async.await.AsyncDecorator;
 import org.springframework.context.i18n.LocaleContext;
 import org.springframework.context.i18n.LocaleContextHolder;
+
+import com.lemadane.async.AsyncDecorator;
 
 /**
  * Async decorator for Spring LocaleContext propagation.

@@ -1,6 +1,8 @@
 # Migration Guide
 
-This document describes the changes required when migrating from `0.1.0-beta.1` to `0.1.0-beta.1`.
+This document describes breaking API changes during the beta series.
+
+See the [Async API migration table](README.md#migrating-to-the-async-api) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async`.
 
 ## 1. Exception Handling for Awaiting Interruption
 
@@ -8,7 +10,7 @@ This document describes the changes required when migrating from `0.1.0-beta.1` 
 When the thread awaiting a task was interrupted, the library threw a `CancellationException` with the `InterruptedException` as the cause.
 
 ### New Behavior
-The library now throws a dedicated `vt.async.await.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
+The library now throws a dedicated `com.lemadane.async.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
 
 ### Migration Action
 Update your exception catching blocks to expect `AsyncInterruptedException` instead of `CancellationException` when dealing with awaiting thread interruptions:
@@ -25,7 +27,7 @@ try {
 
 // After
 try {
-    VT.await(task);
+    async.await();
 } catch (AsyncInterruptedException e) {
     // Handle awaiting thread interruption
 }
@@ -39,7 +41,7 @@ try {
 Awaiting a task with a timeout (`VT.await(task, timeout)`) only stopped waiting (throwing `AsyncTimeoutException`) and left the child task running.
 
 ### New Behavior
-The default behavior remains the same (stopping waiting without cancelling). However, we have added a new helper `awaitAndCancel(task, timeout)` which explicitly cancels the task if it times out.
+The default behavior remains the same (stopping waiting without cancelling). However, we have added a new helper `async.awaitAndCancel(timeout)` which explicitly cancels the task if it times out.
 
 ### Migration Action
 If you want the task to be cancelled on timeout, migrate from:
@@ -54,7 +56,7 @@ try {
 }
 
 // After
-VT.awaitAndCancel(task, timeout);
+async.awaitAndCancel(timeout);
 ```
 
 ---
@@ -78,7 +80,7 @@ Timed awaits bound both result and listener waiting; they can time out after the
 is available. Callbacks registered after publication run immediately on their registering
 thread and are outside that await guarantee.
 
-Scope await/combinator calls consume their reported outcomes. `close()` still joins
+Scoped instance awaits and scope combinator calls consume their reported outcomes. `close()` still joins
 unfinished runners but does not repeat those failures. A timeout or awaiting-thread
 interruption does not consume a task's business failure.
 
@@ -88,4 +90,4 @@ For value-oriented batch processing, use `settledResults` and the `AsyncOutcome`
 
 `isRunning()` is logical state; use `isExecuting()` when checking whether a cancelled
 operation is still physically executing. `runtime.scoped(...)` is the configured-runtime
-counterpart of `VT.scoped(...)`.
+counterpart of `Async.scoped(...)`.

@@ -1,6 +1,5 @@
-package vt.async.await;
+package com.lemadane.async;
 
-import java.time.Duration;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -45,8 +44,8 @@ public final class AsyncScope implements AutoCloseable {
      * @return the created Async
      * @throws IllegalStateException if scope is closed or closing
      */
-    public <T> Async<T> async(Callable<? extends T> operation) {
-        return async(null, operation);
+    public <T> Async<T> start(Callable<? extends T> operation) {
+        return start(null, operation);
     }
 
     /**
@@ -58,7 +57,7 @@ public final class AsyncScope implements AutoCloseable {
      * @return the created Async
      * @throws IllegalStateException if scope is closed or closing
      */
-    public <T> Async<T> async(String taskName, Callable<? extends T> operation) {
+    public <T> Async<T> start(String taskName, Callable<? extends T> operation) {
         Objects.requireNonNull(operation, "operation");
         Async<T> task;
         lock.lock();
@@ -68,6 +67,7 @@ public final class AsyncScope implements AutoCloseable {
             }
             task = runtime.createUnstartedTask(taskName, operation);
             task.setOwnerScopeId(this.id);
+            task.ownerScope = this;
             tasks.add(task);
         } finally {
             lock.unlock();
@@ -94,8 +94,8 @@ public final class AsyncScope implements AutoCloseable {
      * @return the created Async
      * @throws IllegalStateException if scope is closed or closing
      */
-    public Async<Void> async(Runnable operation) {
-        return async(null, operation);
+    public Async<Void> start(Runnable operation) {
+        return start(null, operation);
     }
 
     /**
@@ -106,53 +106,12 @@ public final class AsyncScope implements AutoCloseable {
      * @return the created Async
      * @throws IllegalStateException if scope is closed or closing
      */
-    public Async<Void> async(String taskName, Runnable operation) {
+    public Async<Void> start(String taskName, Runnable operation) {
         Objects.requireNonNull(operation, "operation");
-        return async(taskName, () -> {
+        return start(taskName, () -> {
             operation.run();
             return null;
         });
-    }
-
-    /**
-     * Awaits a task created by this scope.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @return the result
-     * @throws IllegalArgumentException if task was not created by this scope
-     */
-    public <T> T await(Async<T> task) {
-        validateTaskOwner(task);
-        return observeAwait(task, () -> runtime.await(task));
-    }
-
-    /**
-     * Awaits a task created by this scope with a timeout.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @param timeout the timeout
-     * @return the result
-     * @throws IllegalArgumentException if task was not created by this scope
-     */
-    public <T> T await(Async<T> task, Duration timeout) {
-        validateTaskOwner(task);
-        return observeAwait(task, () -> runtime.await(task, timeout));
-    }
-
-    /**
-     * Awaits a task created by this scope up to the specified timeout, and cancels the task if it times out.
-     *
-     * @param <T> the result type
-     * @param task the task to await
-     * @param timeout maximum duration to wait
-     * @return the result of the task
-     * @throws IllegalArgumentException if task was not created by this scope
-     */
-    public <T> T awaitAndCancel(Async<T> task, Duration timeout) {
-        validateTaskOwner(task);
-        return observeAwait(task, () -> runtime.awaitAndCancel(task, timeout));
     }
 
     <T> T observeAwait(Async<T> task, java.util.function.Supplier<T> awaiter) {
@@ -175,6 +134,7 @@ public final class AsyncScope implements AutoCloseable {
             if (observedTasks.contains(task) && task.runnerTerminated.getCount() == 0) {
                 tasks.remove(task);
                 observedTasks.remove(task);
+                task.ownerScope = null;
             }
         }
     }
@@ -207,7 +167,7 @@ public final class AsyncScope implements AutoCloseable {
     /**
      * Closes this scope, cancelling all unfinished child tasks and waiting for
      * their runners to actually terminate before returning. Outcomes consumed through
-     * this scope's await/combinator methods are not reported again; unfinished runners
+     * instance awaits and this scope's combinators are not reported again; unfinished runners
      * remain owned until cleanup completes. Unobserved child failures are still reported.
      *
      * <p>Cancellation is cooperative: a child that ignores interruption keeps
@@ -245,7 +205,7 @@ public final class AsyncScope implements AutoCloseable {
             try {
                 closeLatch.await();
             } catch (InterruptedException e) {
-                throw vt.async.await.internal.ExceptionSupport.handleInterrupted(e);
+                throw com.lemadane.async.internal.ExceptionSupport.handleInterrupted(e);
             }
             return;
         }
@@ -268,7 +228,7 @@ public final class AsyncScope implements AutoCloseable {
             }
             try {
                 if (!observedTasks.contains(task)) {
-                    task.await();
+                    task.awaitOutcome();
                 }
             } catch (CancellationException ce) {
                 if (!task.isCancelled()) {
@@ -305,6 +265,9 @@ public final class AsyncScope implements AutoCloseable {
         lock.lock();
         try {
             state = ScopeState.CLOSED;
+            for (Async<?> async : tasks) {
+                async.ownerScope = null;
+            }
             tasks.clear();
             observedTasks.clear();
         } finally {
@@ -442,6 +405,7 @@ public final class AsyncScope implements AutoCloseable {
                 if (task.runnerTerminated.getCount() == 0) {
                     tasks.remove(task);
                     observedTasks.remove(task);
+                    task.ownerScope = null;
                 }
             }
         }

@@ -3,7 +3,8 @@ package example.booking;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import vt.async.await.Async;
+
+import com.lemadane.async.Async;
 
 import java.time.Duration;
 import java.util.Arrays;

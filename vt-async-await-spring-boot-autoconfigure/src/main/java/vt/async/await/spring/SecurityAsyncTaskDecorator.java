@@ -1,9 +1,10 @@
 package vt.async.await.spring;
 
-import vt.async.await.AsyncDecorator;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+
+import com.lemadane.async.AsyncDecorator;
 
 /**
  * Async decorator for Spring Security SecurityContext propagation.

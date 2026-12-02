@@ -1,6 +1,4 @@
-package vt.async.await;
-
-import vt.async.await.internal.ExceptionSupport;
+package com.lemadane.async;
 
 import java.time.Duration;
 import java.util.Objects;
@@ -12,6 +10,8 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.lemadane.async.internal.ExceptionSupport;
+
 /**
  * Represents an asynchronous operation running on a virtual thread.
  *
@@ -19,10 +19,146 @@ import java.util.concurrent.TimeoutException;
  */
 public final class Async<T> implements Future<T> {
 
+    private static final class DefaultRuntime {
+        private static final AsyncRuntime INSTANCE = AsyncRuntime.builder().build();
+    }
+
+    /**
+     * Submits a callable operation for immediate execution on a virtual thread.
+     *
+     * @param <T> the result type
+     * @param operation the operation to execute
+     * @return an Async representing the running operation
+     */
+    public static <T> Async<T> start(Callable<? extends T> operation) {
+        return DefaultRuntime.INSTANCE.start(operation);
+    }
+
+    /**
+     * Submits a named callable operation for immediate execution on a virtual thread.
+     *
+     * @param <T> the result type
+     * @param taskName logical name for the async
+     * @param operation the operation to execute
+     * @return an Async representing the running operation
+     */
+    public static <T> Async<T> start(String taskName, Callable<? extends T> operation) {
+        return DefaultRuntime.INSTANCE.start(taskName, operation);
+    }
+
+    /**
+     * Submits a runnable operation for immediate execution on a virtual thread.
+     *
+     * @param operation the operation to execute
+     * @return an Async representing the running operation
+     */
+    public static Async<Void> start(Runnable operation) {
+        return DefaultRuntime.INSTANCE.start(operation);
+    }
+
+    /**
+     * Submits a named runnable operation for immediate execution on a virtual thread.
+     *
+     * @param taskName logical name for the async
+     * @param operation the operation to execute
+     * @return an Async representing the running operation
+     */
+    public static Async<Void> start(String taskName, Runnable operation) {
+        return DefaultRuntime.INSTANCE.start(taskName, operation);
+    }
+
+    /**
+     * Creates a new structured {@link AsyncScope} using the default runtime.
+     *
+     * @return a new AsyncScope
+     */
+    public static AsyncScope scope() {
+        return DefaultRuntime.INSTANCE.scope();
+    }
+
+    /**
+     * Executes a scoped operation within an auto-closing {@link AsyncScope}.
+     *
+     * @param <T> the result type
+     * @param operation the operation to execute
+     * @return the result of the operation
+     */
+    public static <T> T scoped(ScopedOperation<T> operation) {
+        return DefaultRuntime.INSTANCE.scoped(operation);
+    }
+
+    /**
+     * Awaits all asyncs. If any async fails or is cancelled, it immediately fails-fast
+     * and cancels all other asyncs in the collection.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared async. Interruption of the awaiting thread cancels all inputs.
+     *
+     * @param <T> the async result type
+     * @param asyncs the asyncs collection
+     * @return the list of results in the same order as the inputs
+     */
+    public static <T> java.util.List<T> all(java.util.Collection<? extends Async<? extends T>> asyncs) {
+        return DefaultRuntime.INSTANCE.all(asyncs);
+    }
+
+    /**
+     * Returns the result of the first async that succeeds and cancels the remaining asyncs. If all asyncs fail,
+     * throws an {@link AggregateException} containing all failures.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared async. Interruption of the awaiting thread cancels all inputs.
+     *
+     * @param <T> the async result type
+     * @param asyncs the asyncs collection
+     * @return the first successful result
+     */
+    public static <T> T any(java.util.Collection<? extends Async<? extends T>> asyncs) {
+        return DefaultRuntime.INSTANCE.any(asyncs);
+    }
+
+    /**
+     * Returns the result/exception of the first async that completes (succeeds,
+     * fails, or cancels), and cancels all other asyncs.
+     *
+     * <p>This operation assumes ownership of its inputs. Cancellation affects every
+     * consumer of a shared async. Interruption of the awaiting thread cancels all inputs.
+     *
+     * @param <T> the async result type
+     * @param asyncs the asyncs collection
+     * @return the result of the first completed async
+     */
+    public static <T> T race(java.util.Collection<? extends Async<? extends T>> asyncs) {
+        return DefaultRuntime.INSTANCE.race(asyncs);
+    }
+
+    /**
+     * Awaits all async outcomes without rethrowing async failures (wait interruption still throws),
+     * returning an immutable snapshot of the async handles in input iteration order.
+     *
+     * @param <T> the async result type
+     * @param asyncs the asyncs collection
+     * @return an immutable snapshot of settled async handles
+     */
+    public static <T> java.util.Collection<Async<? extends T>> allSettled(java.util.Collection<? extends Async<? extends T>> asyncs) {
+        return DefaultRuntime.INSTANCE.allSettled(asyncs);
+    }
+    /**
+     * Awaits immutable outcome snapshots, cancelling inputs on wait interruption.
+     * @param <T> result type
+     * @param asyncs asyncs owned by this operation
+     * @return outcomes in input iteration order
+     */
+    public static <T> java.util.List<AsyncOutcome<T>> settledResults(
+            java.util.Collection<? extends Async<? extends T>> asyncs) {
+        return DefaultRuntime.INSTANCE.settledResults(asyncs);
+    }
+
+
     static final System.Logger LOGGER = System.getLogger(Async.class.getName());
 
     /**
-     * Internal lifecycle states of a task.
+     * Internal lifecycle states of an async.
      */
     public enum State {
         /** Async has been created but not yet started. */
@@ -50,6 +186,7 @@ public final class Async<T> implements Future<T> {
     volatile boolean runnerStarted = false;
     volatile Thread listenerDispatchThread;
     volatile State state = State.CREATED;
+    volatile AsyncScope ownerScope;
     volatile long ownerScopeId = -1L;
 
     void setOwnerScopeId(long ownerScopeId) {
@@ -89,15 +226,15 @@ public final class Async<T> implements Future<T> {
                 listener.run();
             } catch (Throwable t) {
                 LOGGER.log(System.Logger.Level.WARNING,
-                        "Exception thrown by completion listener of task '" + name + "'", t);
+                        "Exception thrown by completion listener of async '" + name + "'", t);
             }
         }
     }
 
     /**
-     * Registers a callback listener to be executed when the task completes.
+     * Registers a callback listener to be executed when the async completes.
      * Listeners registered before completion publication run on the publishing thread
-     * (normally the worker, or the caller cancelling/rejecting the task). Listeners
+     * (normally the worker, or the caller cancelling/rejecting the async). Listeners
      * registered after publication run immediately on the registering thread and may
      * overlap earlier listeners. Listener failures are logged and do not alter the result.
      * Keep listeners short; do not wait for work that itself depends on these listeners.
@@ -126,15 +263,15 @@ public final class Async<T> implements Future<T> {
                 listener.run();
             } catch (Throwable t) {
                 LOGGER.log(System.Logger.Level.WARNING,
-                        "Exception thrown by completion listener of task '" + name + "'", t);
+                        "Exception thrown by completion listener of async '" + name + "'", t);
             }
         }
     }
 
     /**
-     * Returns the current lifecycle state of this task.
+     * Returns the current lifecycle state of this async.
      *
-     * @return the task state
+     * @return the async state
      */
     public State lifecycleState() {
         stateLock.lock();
@@ -181,9 +318,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Starts execution of the task's thread if it is in the CREATED state.
+     * Starts execution of the async's thread if it is in the CREATED state.
      *
-     * <p>If submission fails (e.g. the executor rejects the task), the task
+     * <p>If submission fails (e.g. the executor rejects the async), the async
      * transitions to FAILED and the exception is rethrown to the caller.
      */
     public void start() {
@@ -203,7 +340,7 @@ public final class Async<T> implements Future<T> {
         try {
             startAction.run();
         } catch (RuntimeException | Error e) {
-            // Ensure awaiters unblock instead of hanging on a task that never ran.
+            // Ensure awaiters unblock instead of hanging on an async that never ran.
             futureTask.fail(e);
             runnerTerminated.countDown();
             throw e;
@@ -237,9 +374,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Waits until listener dispatch for this task has finished, unless called
+     * Waits until listener dispatch for this async has finished, unless called
      * from the thread currently performing the dispatch (e.g. a listener that
-     * awaits its own task).
+     * awaits its own async).
      */
     void awaitListenerDispatch() {
         if (listenerDispatchDone.getCount() == 0 || listenerDispatchThread == Thread.currentThread()) {
@@ -262,9 +399,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Waits until the physical runner of this task has terminated (its thread
-     * has exited the FutureTask run), not merely until the task is marked done.
-     * Returns immediately for tasks that were never started.
+     * Waits until the physical runner of this async has terminated (its thread
+     * has exited the FutureTask run), not merely until the async is marked done.
+     * Returns immediately for asyncs that were never started.
      */
     void awaitRunnerTermination() {
         stateLock.lock();
@@ -320,7 +457,7 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Returns the underlying thread executing this task.
+     * Returns the underlying thread executing this async.
      *
      * @return the executing thread
      */
@@ -329,16 +466,21 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Awaits the task outcome and all listeners registered before completion publication.
+     * Awaits the async outcome and all listeners registered before completion publication.
      * This applies equally to success, failure, and cancellation. Unlike {@link #get()},
-     * this waits for listener dispatch. A listener awaiting its own task skips that wait.
+     * this waits for listener dispatch. A listener awaiting its own async skips that wait.
      *
-     * @return the result of the task
-     * @throws RuntimeException if the task threw an unchecked exception or was cancelled
-     * @throws AsyncExecutionException if the task threw a checked exception
+     * @return the result of the async
+     * @throws RuntimeException if the async threw an unchecked exception or was cancelled
+     * @throws AsyncExecutionException if the async threw a checked exception
      * @throws AsyncInterruptedException if the awaiting thread was interrupted
      */
     public T await() {
+        AsyncScope owner = ownerScope;
+        return owner == null ? awaitOutcome() : owner.observeAwait(this, this::awaitOutcome);
+    }
+
+    T awaitOutcome() {
         T result = null;
         ExecutionException failure = null;
         CancellationException cancellation = null;
@@ -363,18 +505,24 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Awaits the task outcome and pre-publication listeners within one timeout budget.
+     * Awaits the async outcome and pre-publication listeners within one timeout budget.
      * A listener timeout can occur even if {@link #isDone()} is true. It does not alter
      * the outcome; {@link #get()} remains available to retrieve the result alone.
      *
      * @param timeout the maximum duration to wait
-     * @return the result of the task
-     * @throws AsyncTimeoutException if the task did not complete within the timeout
-     * @throws RuntimeException if the task threw an unchecked exception or was cancelled
-     * @throws AsyncExecutionException if the task threw a checked exception
+     * @return the result of the async
+     * @throws AsyncTimeoutException if the async did not complete within the timeout
+     * @throws RuntimeException if the async threw an unchecked exception or was cancelled
+     * @throws AsyncExecutionException if the async threw a checked exception
      * @throws AsyncInterruptedException if the awaiting thread was interrupted
      */
     public T await(Duration timeout) {
+        AsyncScope owner = ownerScope;
+        return owner == null ? awaitOutcome(timeout)
+                : owner.observeAwait(this, () -> awaitOutcome(timeout));
+    }
+
+    T awaitOutcome(Duration timeout) {
         long nanos = toNanosSafe(timeout);
         long started = System.nanoTime();
         T result = null;
@@ -404,6 +552,23 @@ public final class Async<T> implements Future<T> {
         return result;
     }
 
+    /**
+     * Awaits this async within the timeout, requesting cancellation on expiration.
+     * Cancellation is cooperative; cleanup can outlast the wait timeout.
+     *
+     * @param timeout maximum duration to wait
+     * @return the operation result
+     * @throws AsyncTimeoutException if the wait times out
+     */
+    public T awaitAndCancel(Duration timeout) {
+        try {
+            return await(timeout);
+        } catch (AsyncTimeoutException e) {
+            cancel(true);
+            throw e;
+        }
+    }
+
     static long toNanosSafe(Duration duration) {
         Objects.requireNonNull(duration, "timeout duration");
         if (duration.isNegative()) {
@@ -420,9 +585,9 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Cancels execution of this task, interrupting its virtual thread if running.
+     * Cancels execution of this async, interrupting its virtual thread if running.
      *
-     * @return {@code true} if the task transitioned to CANCELLED state successfully
+     * @return {@code true} if the async transitioned to CANCELLED state successfully
      */
     public boolean cancel() {
         return cancel(true);
@@ -462,16 +627,16 @@ public final class Async<T> implements Future<T> {
     }
 
     /**
-     * Returns the name of this task.
+     * Returns the name of this async.
      *
-     * @return the task name
+     * @return the async name
      */
     public String name() {
         return name;
     }
 
     /**
-     * Returns whether the task is logically running on a live worker. Cancellation
+     * Returns whether the async is logically running on a live worker. Cancellation
      * makes this false even if the operation has not stopped. Use {@link #isExecuting()}
      * to inspect physical execution, including completion-listener dispatch.
      *
@@ -526,7 +691,7 @@ public final class Async<T> implements Future<T> {
             }
         }
 
-        /** Completes this task exceptionally, e.g. when submission failed. */
+        /** Completes this async exceptionally, e.g. when submission failed. */
         void fail(Throwable t) {
             setException(t);
         }

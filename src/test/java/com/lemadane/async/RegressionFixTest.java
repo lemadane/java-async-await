@@ -1,6 +1,12 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncInterruptedException;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
+import com.lemadane.async.AsyncTimeoutException;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -22,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RegressionFixTest {
 
     static Async<String> interruptibleSleeper(CountDownLatch interrupted) {
-        return VT.async(() -> {
+        return Async.start(() -> {
             try {
                 Thread.sleep(30_000);
             } catch (InterruptedException e) {
@@ -44,7 +50,7 @@ class RegressionFixTest {
         AtomicBoolean threw = new AtomicBoolean(false);
         Thread awaitingThread = new Thread(() -> {
             try {
-                VT.all(Arrays.asList(t1, t2));
+                Async.all(Arrays.asList(t1, t2));
             } catch (AsyncInterruptedException e) {
                 threw.set(true);
             }
@@ -67,7 +73,7 @@ class RegressionFixTest {
         AtomicBoolean threw = new AtomicBoolean(false);
         Thread awaitingThread = new Thread(() -> {
             try {
-                VT.any(List.of(t1));
+                Async.any(List.of(t1));
             } catch (AsyncInterruptedException e) {
                 threw.set(true);
             }
@@ -88,7 +94,7 @@ class RegressionFixTest {
         Async<String> t2 = interruptibleSleeper(interrupted);
 
         Thread awaitingThread = new Thread(() -> {
-            assertThrows(AsyncInterruptedException.class, () -> VT.race(Arrays.asList(t1, t2)));
+            assertThrows(AsyncInterruptedException.class, () -> Async.race(Arrays.asList(t1, t2)));
         });
         awaitingThread.start();
         Thread.sleep(200);
@@ -99,7 +105,7 @@ class RegressionFixTest {
         CountDownLatch interrupted2 = new CountDownLatch(1);
         Async<String> t3 = interruptibleSleeper(interrupted2);
         Thread awaitingThread2 = new Thread(() -> {
-            assertThrows(AsyncInterruptedException.class, () -> VT.allSettled(List.of(t3)));
+            assertThrows(AsyncInterruptedException.class, () -> Async.allSettled(List.of(t3)));
         });
         awaitingThread2.start();
         Thread.sleep(200);
@@ -130,7 +136,7 @@ class RegressionFixTest {
         CountDownLatch childRunning = new CountDownLatch(1);
         AsyncScope scope = runtime.scope();
         {
-            scope.async("uncooperative", () -> {
+            scope.start("uncooperative", () -> {
                 childRunning.countDown();
                 try {
                     // Swallow interrupts and keep working past cancellation
@@ -158,7 +164,7 @@ class RegressionFixTest {
         AsyncRuntime runtime = AsyncRuntime.builder().build();
         CountDownLatch childRunning = new CountDownLatch(1);
         AsyncScope scope = runtime.scope();
-        scope.async("slow", () -> {
+        scope.start("slow", () -> {
             childRunning.countDown();
             // Ignore interrupts so cancellation does not shorten execution
             long deadline = System.currentTimeMillis() + 400;
@@ -192,13 +198,13 @@ class RegressionFixTest {
                 .build();
 
         CountDownLatch blockerStarted = new CountDownLatch(1);
-        Async<String> blocker = runtime.async("blocker", () -> {
+        Async<String> blocker = runtime.start("blocker", () -> {
             blockerStarted.countDown();
             Thread.sleep(30_000);
             return "blocking";
         });
         blockerStarted.await(2, TimeUnit.SECONDS);
-        Async<String> queued = runtime.async("queued", () -> "never-ran");
+        Async<String> queued = runtime.start("queued", () -> "never-ran");
 
         runtime.close();
 
@@ -209,18 +215,18 @@ class RegressionFixTest {
 
     @Test
     void combinatorsRejectNullCollectionsAndElementsConsistently() {
-        assertThrows(IllegalArgumentException.class, () -> VT.all(null));
-        assertThrows(IllegalArgumentException.class, () -> VT.any(null));
-        assertThrows(IllegalArgumentException.class, () -> VT.race(null));
-        assertThrows(IllegalArgumentException.class, () -> VT.allSettled(null));
+        assertThrows(IllegalArgumentException.class, () -> Async.all(null));
+        assertThrows(IllegalArgumentException.class, () -> Async.any(null));
+        assertThrows(IllegalArgumentException.class, () -> Async.race(null));
+        assertThrows(IllegalArgumentException.class, () -> Async.allSettled(null));
 
-        assertTrue(VT.all(Collections.emptyList()).isEmpty());
-        assertTrue(VT.allSettled(Collections.emptyList()).isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> VT.any(Collections.emptyList()));
-        assertThrows(IllegalArgumentException.class, () -> VT.race(Collections.emptyList()));
+        assertTrue(Async.all(Collections.emptyList()).isEmpty());
+        assertTrue(Async.allSettled(Collections.emptyList()).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> Async.any(Collections.emptyList()));
+        assertThrows(IllegalArgumentException.class, () -> Async.race(Collections.emptyList()));
 
-        assertThrows(NullPointerException.class, () -> VT.all(Arrays.asList(VT.async(() -> "x"), null)));
-        assertThrows(NullPointerException.class, () -> VT.any(Arrays.asList(null, VT.async(() -> "x"))));
+        assertThrows(NullPointerException.class, () -> Async.all(Arrays.asList(Async.start(() -> "x"), null)));
+        assertThrows(NullPointerException.class, () -> Async.any(Arrays.asList(null, Async.start(() -> "x"))));
     }
 
     @Test
@@ -230,7 +236,7 @@ class RegressionFixTest {
         Async<Void> task = runtime.createUnstartedTask("lazy-runnable", (Runnable) () -> ran.set(true));
         assertEquals(Async.State.CREATED, task.lifecycleState());
         task.start();
-        runtime.await(task);
+        task.await();
         assertTrue(ran.get());
         assertEquals(Async.State.SUCCESS, task.lifecycleState());
     }
@@ -238,19 +244,19 @@ class RegressionFixTest {
     @Test
     void awaitReturnsAfterOnCompleteListenersRan() {
         CountDownLatch listenerRan = new CountDownLatch(1);
-        Async<String> task = VT.async(() -> "value");
+        Async<String> task = Async.start(() -> "value");
         task.onComplete(listenerRan::countDown);
-        assertEquals("value", VT.await(task));
+        assertEquals("value", task.await());
         assertEquals(0, listenerRan.getCount(), "listener must have run before await() returns");
     }
 
     @Test
     void awaitWithTimeoutSurvivesSlowTask() {
-        Async<String> slow = VT.async(() -> {
+        Async<String> slow = Async.start(() -> {
             Thread.sleep(5000);
             return "late";
         });
-        assertThrows(AsyncTimeoutException.class, () -> VT.await(slow, Duration.ofMillis(50)));
+        assertThrows(AsyncTimeoutException.class, () -> slow.await(Duration.ofMillis(50)));
         assertFalse(slow.isCancelled(), "plain await with timeout must not cancel the task");
         slow.cancel(true);
     }

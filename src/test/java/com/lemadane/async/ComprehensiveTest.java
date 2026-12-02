@@ -1,6 +1,15 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncDecorator;
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncInterruptedException;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
+import com.lemadane.async.AsyncTimeoutException;
+
 import java.io.IOException;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
@@ -16,41 +25,41 @@ class ComprehensiveTest {
 
     @Test
     void testSuccessfulResult() {
-        Async<String> task = VT.async(() -> "success");
-        assertEquals("success", VT.await(task));
+        Async<String> task = Async.start(() -> "success");
+        assertEquals("success", task.await());
     }
 
     @Test
     void testNullResult() {
-        Async<Void> task = VT.async(() -> null);
-        assertNull(VT.await(task));
+        Async<Void> task = Async.start(() -> null);
+        assertNull(task.await());
     }
 
     @Test
     void testRuntimeException() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             throw new IllegalArgumentException("runtime exception");
         });
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> VT.await(task));
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> task.await());
         assertEquals("runtime exception", ex.getMessage());
     }
 
     @Test
     void testCheckedException() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             throw new IOException("checked exception");
         });
-        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> VT.await(task));
+        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> task.await());
         assertInstanceOf(IOException.class, ex.getCause());
         assertEquals("checked exception", ex.getCause().getMessage());
     }
 
     @Test
     void testErrorRethrown() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             throw new StackOverflowError("error");
         });
-        StackOverflowError err = assertThrows(StackOverflowError.class, () -> VT.await(task));
+        StackOverflowError err = assertThrows(StackOverflowError.class, () -> task.await());
         assertEquals("error", err.getMessage());
     }
 
@@ -72,7 +81,7 @@ class ComprehensiveTest {
     void testCancellationWhileRunning() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             running.countDown();
             release.await();
             return "never";
@@ -88,8 +97,8 @@ class ComprehensiveTest {
 
     @Test
     void testCancellationAfterCompletion() {
-        Async<String> task = VT.async(() -> "completed");
-        assertEquals("completed", VT.await(task));
+        Async<String> task = Async.start(() -> "completed");
+        assertEquals("completed", task.await());
         assertFalse(task.cancel(true));
         assertFalse(task.isCancelled());
         assertTrue(task.isDone());
@@ -99,7 +108,7 @@ class ComprehensiveTest {
     void testMultipleCancellationAttempts() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             running.countDown();
             release.await();
             return "never";
@@ -112,16 +121,16 @@ class ComprehensiveTest {
 
     @Test
     void testMultipleAwaits() {
-        Async<String> task = VT.async(() -> "val");
-        assertEquals("val", VT.await(task));
-        assertEquals("val", VT.await(task));
+        Async<String> task = Async.start(() -> "val");
+        assertEquals("val", task.await());
+        assertEquals("val", task.await());
     }
 
     @Test
     void testConcurrentAwaits() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch startAwait = new CountDownLatch(1);
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             running.countDown();
             Thread.sleep(100);
             return "val";
@@ -133,11 +142,11 @@ class ComprehensiveTest {
 
         Thread t1 = Thread.ofVirtual().start(() -> {
             startAwait.countDown();
-            result1.set(VT.await(task));
+            result1.set(task.await());
         });
 
         Thread t2 = Thread.ofVirtual().start(() -> {
-            result2.set(VT.await(task));
+            result2.set(task.await());
         });
 
         t1.join();
@@ -149,7 +158,7 @@ class ComprehensiveTest {
 
     @Test
     void testAwaitAfterCancellation() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             Thread.sleep(5000);
             return "never";
         });
@@ -159,20 +168,20 @@ class ComprehensiveTest {
 
     @Test
     void testAwaitAfterFailure() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             throw new RuntimeException("failed");
         });
-        RuntimeException ex = assertThrows(RuntimeException.class, () -> VT.await(task));
+        RuntimeException ex = assertThrows(RuntimeException.class, () -> task.await());
         assertEquals("failed", ex.getMessage());
-        RuntimeException ex2 = assertThrows(RuntimeException.class, () -> VT.await(task));
+        RuntimeException ex2 = assertThrows(RuntimeException.class, () -> task.await());
         assertEquals("failed", ex2.getMessage());
     }
 
     @Test
     void testAwaitAfterSuccess() {
-        Async<String> task = VT.async(() -> "success");
-        assertEquals("success", VT.await(task));
-        assertEquals("success", VT.await(task));
+        Async<String> task = Async.start(() -> "success");
+        assertEquals("success", task.await());
+        assertEquals("success", task.await());
     }
 
     @Test
@@ -181,21 +190,21 @@ class ComprehensiveTest {
         runtime.close();
         assertTrue(runtime.isShutdown());
 
-        assertThrows(IllegalStateException.class, () -> runtime.async(() -> "fail"));
+        assertThrows(IllegalStateException.class, () -> runtime.start(() -> "fail"));
     }
 
     @Test
     void testCloseEmptyScope() {
-        try (AsyncScope scope = VT.scope()) {
+        try (AsyncScope scope = Async.scope()) {
             assertFalse(scope.isClosed());
         }
     }
 
     @Test
     void testCloseScopeWithCompletedTasks() {
-        try (AsyncScope scope = VT.scope()) {
-            Async<String> task = scope.async(() -> "done");
-            assertEquals("done", scope.await(task));
+        try (AsyncScope scope = Async.scope()) {
+            Async<String> task = scope.start(() -> "done");
+            assertEquals("done", task.await());
         }
     }
 
@@ -205,8 +214,8 @@ class ComprehensiveTest {
         CountDownLatch interruptedLatch = new CountDownLatch(1);
         AtomicBoolean interrupted = new AtomicBoolean(false);
         Async<Void> child;
-        try (AsyncScope scope = VT.scope()) {
-            child = scope.async(() -> {
+        try (AsyncScope scope = Async.scope()) {
+            child = scope.start(() -> {
                 started.countDown();
                 try {
                     Thread.sleep(5000);
@@ -224,7 +233,7 @@ class ComprehensiveTest {
 
     @Test
     void testCloseScopeMultipleTimesIdempotent() {
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         scope.close();
         assertTrue(scope.isClosed());
         scope.close(); // safe and idempotent
@@ -232,29 +241,29 @@ class ComprehensiveTest {
 
     @Test
     void testSubmitAfterCloseFails() {
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         scope.close();
-        assertThrows(IllegalStateException.class, () -> scope.async(() -> "fail"));
+        assertThrows(IllegalStateException.class, () -> scope.start(() -> "fail"));
     }
 
     @Test
     void testNestedScopesBehaveIndependently() {
-        try (AsyncScope parent = VT.scope()) {
-            Async<String> parentTask = parent.async(() -> "parent");
-            try (AsyncScope child = VT.scope()) {
-                Async<String> childTask = child.async(() -> "child");
-                assertEquals("child", child.await(childTask));
+        try (AsyncScope parent = Async.scope()) {
+            Async<String> parentTask = parent.start(() -> "parent");
+            try (AsyncScope child = Async.scope()) {
+                Async<String> childTask = child.start(() -> "child");
+                assertEquals("child", childTask.await());
             }
-            assertEquals("parent", parent.await(parentTask));
+            assertEquals("parent", parentTask.await());
         }
     }
 
     @Test
     void testScopeDeadlockFreeWhenClosedFromInsideChildTask() throws Exception {
         CountDownLatch closeDone = new CountDownLatch(1);
-        AsyncScope scope = VT.scope();
+        AsyncScope scope = Async.scope();
         try {
-            scope.async(() -> {
+            scope.start(() -> {
                 scope.close();
                 closeDone.countDown();
             });
@@ -268,45 +277,45 @@ class ComprehensiveTest {
     void testAwaitTimeoutWithoutCancellation() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Async<String> task = VT.async("slow", () -> {
+        Async<String> task = Async.start("slow", () -> {
             running.countDown();
             release.await();
             return "done";
         });
         assertTrue(running.await(2, TimeUnit.SECONDS));
 
-        assertThrows(AsyncTimeoutException.class, () -> VT.await(task, Duration.ofMillis(50)));
+        assertThrows(AsyncTimeoutException.class, () -> task.await(Duration.ofMillis(50)));
         assertTrue(task.isRunning()); // Async is still running!
 
         release.countDown();
-        assertEquals("done", VT.await(task));
+        assertEquals("done", task.await());
     }
 
     @Test
     void testAwaitTimeoutWithCancellation() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
-        Async<String> task = VT.async("slow", () -> {
+        Async<String> task = Async.start("slow", () -> {
             running.countDown();
             Thread.sleep(5000);
             return "done";
         });
         assertTrue(running.await(2, TimeUnit.SECONDS));
 
-        assertThrows(AsyncTimeoutException.class, () -> VT.awaitAndCancel(task, Duration.ofMillis(50)));
+        assertThrows(AsyncTimeoutException.class, () -> task.awaitAndCancel(Duration.ofMillis(50)));
         assertTrue(task.isCancelled()); // Async was cancelled!
     }
 
     @Test
     void testInvalidTimeoutDurations() {
-        Async<String> task = VT.async(() -> "val");
-        assertThrows(IllegalArgumentException.class, () -> VT.await(task, Duration.ofMillis(-5)));
+        Async<String> task = Async.start(() -> "val");
+        assertThrows(IllegalArgumentException.class, () -> task.await(Duration.ofMillis(-5)));
     }
 
     @Test
     void testAwaitingThreadInterrupted() throws Exception {
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             running.countDown();
             release.await();
             return "done";
@@ -316,7 +325,7 @@ class ComprehensiveTest {
         CountDownLatch interruptedThrown = new CountDownLatch(1);
         Thread awaiter = Thread.ofVirtual().start(() -> {
             try {
-                VT.await(task);
+                task.await();
             } catch (AsyncInterruptedException e) {
                 interruptedThrown.countDown();
             }
@@ -329,11 +338,11 @@ class ComprehensiveTest {
 
     @Test
     void testChildTaskThrowsInterruptedExceptionDoesNotInterruptAwaitingThread() {
-        Async<String> task = VT.async(() -> {
+        Async<String> task = Async.start(() -> {
             throw new InterruptedException("child interrupted");
         });
 
-        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> VT.await(task));
+        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> task.await());
         assertInstanceOf(InterruptedException.class, ex.getCause());
         assertFalse(Thread.currentThread().isInterrupted()); // Awaiting thread is NOT interrupted!
     }
@@ -354,8 +363,8 @@ class ComprehensiveTest {
                 .taskDecorator(d1.andThen(d2))
                 .build();
 
-        Async<Void> task = runtime.async(() -> {});
-        runtime.await(task);
+        Async<Void> task = runtime.start(() -> {});
+        task.await();
         assertEquals("12", order.get());
         runtime.close();
     }
@@ -371,7 +380,7 @@ class ComprehensiveTest {
                 .build();
 
         // Throws immediately during submission
-        assertThrows(RuntimeException.class, () -> runtime.async(() -> "val"));
+        assertThrows(RuntimeException.class, () -> runtime.start(() -> "val"));
         runtime.close();
     }
 

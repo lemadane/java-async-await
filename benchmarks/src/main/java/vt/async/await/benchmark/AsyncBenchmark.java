@@ -1,15 +1,15 @@
 package vt.async.await.benchmark;
 
-import vt.async.await.AsyncRuntime;
-import vt.async.await.Async;
-import vt.async.await.AsyncScope;
-import vt.async.await.VT;
 import org.openjdk.jmh.annotations.*;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
 
 import java.util.concurrent.TimeUnit;
 
 /**
- * JMH Benchmark comparing direct virtual thread creation, static VT facade,
+ * JMH Benchmark comparing direct virtual thread creation, static Async facade,
  * AsyncRuntime, and AsyncScope.
  */
 @BenchmarkMode(Mode.Throughput)
@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 @Fork(1)
 @Warmup(iterations = 2, time = 1, timeUnit = TimeUnit.SECONDS)
 @Measurement(iterations = 3, time = 1, timeUnit = TimeUnit.SECONDS)
-public class VTBenchmark {
+public class AsyncBenchmark {
 
     AsyncRuntime runtime;
 
@@ -48,12 +48,12 @@ public class VTBenchmark {
     }
 
     /**
-     * Measures async submission and awaiting using the static VT facade.
+     * Measures async submission and awaiting using the static Async facade.
      */
     @Benchmark
     public Object staticVTAsyncAwait() {
-        Async<String> task = VT.async(() -> "result");
-        return VT.await(task);
+        Async<String> task = Async.start(() -> "result");
+        return task.await();
     }
 
     /**
@@ -61,8 +61,8 @@ public class VTBenchmark {
      */
     @Benchmark
     public Object runtimeAsyncAwait() {
-        Async<String> task = runtime.async(() -> "result");
-        return runtime.await(task);
+        Async<String> task = runtime.start(() -> "result");
+        return task.await();
     }
 
     /**
@@ -71,8 +71,8 @@ public class VTBenchmark {
     @Benchmark
     public Object scopedAsyncAwait() {
         try (AsyncScope scope = runtime.scope()) {
-            Async<String> task = scope.async(() -> "result");
-            return scope.await(task);
+            Async<String> task = scope.start(() -> "result");
+            return task.await();
         }
     }
 }

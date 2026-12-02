@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import java.time.Duration;
 import java.util.Objects;

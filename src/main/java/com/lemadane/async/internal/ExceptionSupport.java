@@ -1,10 +1,10 @@
-package vt.async.await.internal;
-
-import vt.async.await.AsyncExecutionException;
-import vt.async.await.AsyncInterruptedException;
+package com.lemadane.async.internal;
 
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncInterruptedException;
 
 /**
  * Internal exception handling and unwrapping utilities.

@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 /**
  * Functional interface representing an operation executed within a {@link AsyncScope}.

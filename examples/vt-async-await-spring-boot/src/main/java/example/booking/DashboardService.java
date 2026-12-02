@@ -1,10 +1,10 @@
 package example.booking;
 
-import vt.async.await.AsyncRuntime;
-import vt.async.await.Async;
-import vt.async.await.AsyncScope;
-import vt.async.await.VT;
 import org.springframework.stereotype.Service;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -12,7 +12,7 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * Spring service demonstrating VT Async/Await combinators in a Spring Boot environment.
+ * Spring service demonstrating Async Async/Await combinators in a Spring Boot environment.
  */
 @Service
 public final class DashboardService {
@@ -36,51 +36,51 @@ public final class DashboardService {
      */
     public Dashboard load(String customerId) {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> customerTask = scope.async(
+            Async<String> customerTask = scope.start(
                     "load-customer",
                     () -> "Customer(" + customerId + ")"
             );
 
-            Async<List<String>> ordersTask = scope.async(
+            Async<List<String>> ordersTask = scope.start(
                     "load-orders",
                     () -> List.of("Order-1", "Order-2")
             );
 
             return new Dashboard(
-                    scope.await(customerTask),
-                    scope.await(ordersTask)
+                    customerTask.await(),
+                    ordersTask.await()
             );
         }
     }
 
     /**
-     * Demonstrates VT.scoped functional lambda wrapper in Spring.
+     * Demonstrates Async.scoped functional lambda wrapper in Spring.
      *
      * @param customerId customer ID
      * @return customer payload
      */
     public String loadScopedLambda(String customerId) {
-        return VT.scoped(scope -> {
-            Async<String> task = scope.async(() -> "Customer(" + customerId + ")");
-            return scope.await(task);
+        return Async.scoped(scope -> {
+            Async<String> async = scope.start(() -> "Customer(" + customerId + ")");
+            return async.await();
         });
     }
 
     /**
-     * Demonstrates task.onComplete callback registration.
+     * Demonstrates async.onComplete callback registration.
      *
      * @param customerId customer ID
      * @param callback completion listener
      * @return customer payload
      */
     public String loadWithCallback(String customerId, Runnable callback) {
-        Async<String> task = this.asyncRuntime.async(() -> "Customer(" + customerId + ")");
-        task.onComplete(callback);
-        return this.asyncRuntime.await(task);
+        Async<String> async = this.asyncRuntime.start(() -> "Customer(" + customerId + ")");
+        async.onComplete(callback);
+        return async.await();
     }
 
     /**
-     * Demonstrates creating and manually starting an unstarted task.
+     * Demonstrates creating and manually starting an unstarted async.
      *
      * @param customerId customer ID
      * @return customer payload
@@ -88,7 +88,7 @@ public final class DashboardService {
     public String loadLazyTask(String customerId) {
         Async<String> unstarted = this.asyncRuntime.createUnstartedTask("lazy", () -> "Customer(" + customerId + ")");
         unstarted.start();
-        return this.asyncRuntime.await(unstarted);
+        return unstarted.await();
     }
 
     /**
@@ -99,8 +99,8 @@ public final class DashboardService {
      */
     public List<String> loadAll(String customerId) {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> t1 = scope.async(() -> "Customer(" + customerId + ")");
-            Async<String> t2 = scope.async(() -> "Orders(" + customerId + ")");
+            Async<String> t1 = scope.start(() -> "Customer(" + customerId + ")");
+            Async<String> t2 = scope.start(() -> "Orders(" + customerId + ")");
             return scope.all(Arrays.asList(t1, t2));
         }
     }
@@ -112,11 +112,11 @@ public final class DashboardService {
      */
     public String loadFastestRecommendation() {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> slow = scope.async(() -> {
+            Async<String> slow = scope.start(() -> {
                 Thread.sleep(1000);
                 return "Slow ML Model";
             });
-            Async<String> fast = scope.async(() -> "Fast Rules Engine");
+            Async<String> fast = scope.start(() -> "Fast Rules Engine");
             return scope.race(Arrays.asList(slow, fast));
         }
     }
@@ -128,23 +128,23 @@ public final class DashboardService {
      */
     public String loadAnyPaymentGateway() {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> primary = scope.async(() -> {
+            Async<String> primary = scope.start(() -> {
                 throw new RuntimeException("Primary Gateway Timeout");
             });
-            Async<String> secondary = scope.async(() -> "Secondary Gateway OK");
+            Async<String> secondary = scope.start(() -> "Secondary Gateway OK");
             return scope.any(Arrays.asList(primary, secondary));
         }
     }
 
     /**
-     * Loads settled audit tasks using scope.allSettled.
+     * Loads settled audit asyncs using scope.allSettled.
      *
-     * @return collection of settled tasks
+     * @return collection of settled asyncs
      */
     public Collection<Async<? extends String>> loadSettledAudit() {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> t1 = scope.async(() -> "Audit-Log-1");
-            Async<String> t2 = scope.async(() -> {
+            Async<String> t1 = scope.start(() -> "Audit-Log-1");
+            Async<String> t2 = scope.start(() -> {
                 throw new IllegalStateException("Audit-Log-2-Failed");
             });
             return scope.allSettled(Arrays.asList(t1, t2));
@@ -152,7 +152,7 @@ public final class DashboardService {
     }
 
     /**
-     * Awaits task with strict timeout and cancels on expiration.
+     * Awaits async with strict timeout and cancels on expiration.
      *
      * @param customerId customer ID
      * @param timeout duration timeout
@@ -160,8 +160,8 @@ public final class DashboardService {
      */
     public String loadWithTimeoutAndCancel(String customerId, Duration timeout) {
         try (AsyncScope scope = this.asyncRuntime.scope()) {
-            Async<String> task = scope.async(() -> "Customer(" + customerId + ")");
-            return scope.awaitAndCancel(task, timeout);
+            Async<String> async = scope.start(() -> "Customer(" + customerId + ")");
+            return async.awaitAndCancel(timeout);
         }
     }
 

@@ -1,4 +1,4 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import java.util.Objects;
 import java.util.concurrent.Future;

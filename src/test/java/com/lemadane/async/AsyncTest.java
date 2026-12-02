@@ -1,6 +1,13 @@
-package vt.async.await;
+package com.lemadane.async;
 
 import org.junit.jupiter.api.Test;
+
+import com.lemadane.async.Async;
+import com.lemadane.async.AsyncDecorator;
+import com.lemadane.async.AsyncExecutionException;
+import com.lemadane.async.AsyncRuntime;
+import com.lemadane.async.AsyncScope;
+import com.lemadane.async.AsyncTimeoutException;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -10,24 +17,23 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static vt.async.await.VT.async;
-import static vt.async.await.VT.await;
+import static com.lemadane.async.Async.start;
 import static org.junit.jupiter.api.Assertions.*;
 
-class VTTest {
+class AsyncTest {
 
     @Test
     void runsCallableOnVirtualThread() {
-        Async<Boolean> task = async(() -> Thread.currentThread().isVirtual());
-        assertTrue(await(task));
+        Async<Boolean> task = start(() -> Thread.currentThread().isVirtual());
+        assertTrue(task.await());
         assertTrue(task.isVirtualThread());
     }
 
     @Test
     void runsRunnableReturningVoidTask() {
         AtomicBoolean ran = new AtomicBoolean(false);
-        Async<Void> task = async(() -> ran.set(true));
-        await(task);
+        Async<Void> task = start(() -> ran.set(true));
+        task.await();
         assertTrue(ran.get());
     }
 
@@ -35,7 +41,7 @@ class VTTest {
     void namesTaskAndThread() throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicReference<String> threadName = new AtomicReference<>();
-        Async<String> task = async("test-operation", () -> {
+        Async<String> task = start("test-operation", () -> {
             threadName.set(Thread.currentThread().getName());
             latch.countDown();
             return "ok";
@@ -43,7 +49,7 @@ class VTTest {
         assertTrue(latch.await(2, TimeUnit.SECONDS));
         assertEquals("test-operation", task.name());
         assertTrue(threadName.get().contains("test-operation"), "Thread name should contain task name: " + threadName.get());
-        assertEquals("ok", await(task));
+        assertEquals("ok", task.await());
     }
 
     @Test
@@ -51,13 +57,13 @@ class VTTest {
         CountDownLatch bothStarted = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
 
-        Async<String> task1 = async(() -> {
+        Async<String> task1 = start(() -> {
             bothStarted.countDown();
             release.await();
             return "one";
         });
 
-        Async<String> task2 = async(() -> {
+        Async<String> task2 = start(() -> {
             bothStarted.countDown();
             release.await();
             return "two";
@@ -66,37 +72,37 @@ class VTTest {
         assertTrue(bothStarted.await(2, TimeUnit.SECONDS));
         release.countDown();
 
-        assertEquals("one", await(task1));
-        assertEquals("two", await(task2));
+        assertEquals("one", task1.await());
+        assertEquals("two", task2.await());
     }
 
     @Test
     void rethrowsRuntimeExceptionDirectly() {
-        Async<String> task = async(() -> {
+        Async<String> task = start(() -> {
             throw new IllegalStateException("Simulated failure");
         });
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> await(task));
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> task.await());
         assertEquals("Simulated failure", ex.getMessage());
     }
 
     @Test
     void rethrowsErrorDirectly() {
-        Async<String> task = async(() -> {
+        Async<String> task = start(() -> {
             throw new OutOfMemoryError("Simulated OOM");
         });
 
-        Error error = assertThrows(OutOfMemoryError.class, () -> await(task));
+        Error error = assertThrows(OutOfMemoryError.class, () -> task.await());
         assertEquals("Simulated OOM", error.getMessage());
     }
 
     @Test
     void wrapsCheckedExceptionInAsyncTaskExecutionException() {
-        Async<String> task = async(() -> {
+        Async<String> task = start(() -> {
             throw new IOException("IO error");
         });
 
-        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> await(task));
+        AsyncExecutionException ex = assertThrows(AsyncExecutionException.class, () -> task.await());
         assertInstanceOf(IOException.class, ex.getCause());
         assertEquals("IO error", ex.getCause().getMessage());
     }
@@ -104,18 +110,18 @@ class VTTest {
     @Test
     void handlesAwaitTimeout() throws Exception {
         CountDownLatch latch = new CountDownLatch(1);
-        Async<String> task = async("slow-task", () -> {
+        Async<String> task = start("slow-task", () -> {
             latch.await();
             return "done";
         });
 
-        AsyncTimeoutException timeoutEx = assertThrows(AsyncTimeoutException.class, () -> await(task, Duration.ofMillis(50)));
+        AsyncTimeoutException timeoutEx = assertThrows(AsyncTimeoutException.class, () -> task.await(Duration.ofMillis(50)));
         assertEquals("slow-task", timeoutEx.taskName());
         assertEquals(Duration.ofMillis(50), timeoutEx.timeout());
         assertTrue(task.isRunning());
 
         latch.countDown();
-        assertEquals("done", await(task));
+        assertEquals("done", task.await());
     }
 
     @Test
@@ -123,7 +129,7 @@ class VTTest {
         CountDownLatch started = new CountDownLatch(1);
         AtomicBoolean interrupted = new AtomicBoolean(false);
 
-        Async<String> task = async(() -> {
+        Async<String> task = start(() -> {
             started.countDown();
             try {
                 Thread.sleep(5000);
@@ -149,8 +155,8 @@ class VTTest {
         AtomicBoolean childInterrupted = new AtomicBoolean(false);
 
         Async<String> childTask;
-        try (AsyncScope scope = VT.scope()) {
-            childTask = scope.async(() -> {
+        try (AsyncScope scope = Async.scope()) {
+            childTask = scope.start(() -> {
                 childStarted.countDown();
                 try {
                     Thread.sleep(5000);
@@ -167,19 +173,19 @@ class VTTest {
 
     @Test
     void taskScopeRejectsForeignTask() {
-        try (AsyncScope scope1 = VT.scope();
-             AsyncScope scope2 = VT.scope()) {
-            Async<String> foreignTask = scope1.async(() -> "foreign");
-            assertThrows(IllegalArgumentException.class, () -> scope2.await(foreignTask));
+        try (AsyncScope scope1 = Async.scope();
+             AsyncScope scope2 = Async.scope()) {
+            Async<String> foreignTask = scope1.start(() -> "foreign");
+            assertThrows(IllegalArgumentException.class, () -> scope2.all(java.util.List.of(foreignTask)));
         }
     }
 
     @Test
     void scopedOperationExecutesAndCleansUp() {
-        String result = VT.scoped(scope -> {
-            Async<String> task1 = scope.async(() -> "hello");
-            Async<String> task2 = scope.async(() -> "world");
-            return scope.await(task1) + " " + scope.await(task2);
+        String result = Async.scoped(scope -> {
+            Async<String> task1 = scope.start(() -> "hello");
+            Async<String> task2 = scope.start(() -> "world");
+            return task1.await() + " " + task2.await();
         });
         assertEquals("hello world", result);
     }
@@ -207,7 +213,7 @@ class VTTest {
                 .taskDecorator(decorator)
                 .build();
 
-        Async<String> task = customRuntime.async(() -> context.get());
-        assertEquals("user-123", customRuntime.await(task));
+        Async<String> task = customRuntime.start(() -> context.get());
+        assertEquals("user-123", task.await());
     }
 }
