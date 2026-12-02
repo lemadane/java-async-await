@@ -2,6 +2,12 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'signing'
+    id 'com.vanniktech.maven.publish.base' version '0.37.0' apply false
+}
+
+// Central uses the verified namespace belonging to the Jax publishing account.
+if (providers.gradleProperty('centralRelease').isPresent()) {
+    group = 'io.github.lemadane'
 }
 
 allprojects {
@@ -86,14 +92,6 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
         }
         repositories {
             maven {
-                name = 'CentralPortal'
-                url = 'https://central.sonatype.com/api/v1/publisher/deployments/upload'
-                credentials {
-                    username = System.getenv('MAVEN_CENTRAL_USERNAME') ?: project.findProperty('mavenCentralUsername')
-                    password = System.getenv('MAVEN_CENTRAL_PASSWORD') ?: project.findProperty('mavenCentralPassword')
-                }
-            }
-            maven {
                 name = 'GitHubPackages'
                 url = 'https://maven.pkg.github.com/lemadane/java-async-await'
                 credentials {
@@ -104,14 +102,19 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
         }
     }
 
-    signing {
-        required = gradle.taskGraph.hasTask("publish")
-        def signingKey = System.getenv("SIGNING_KEY") ?: project.findProperty("signingKey")
-        def signingPassword = System.getenv("SIGNING_PASSWORD") ?: project.findProperty("signingPassword")
-        if (signingKey != null) {
-            useInMemoryKeys(signingKey, signingPassword)
+    if (providers.gradleProperty('centralRelease').isPresent()) {
+        apply plugin: 'com.vanniktech.maven.publish.base'
+        mavenPublishing {
+            publishToMavenCentral()
+            signAllPublications()
+        }
+        if (!providers.gradleProperty('signingInMemoryKey').isPresent()) {
+            signing {
+                useGpgCmd()
+            }
         }
     }
+
 }
 
 dependencies {

@@ -20,12 +20,35 @@ Using explicit start and await operations, this library does NOT introduce new J
 
 ## Installation
 
+### Maven Central
+
+```groovy
+repositories {
+    mavenCentral()
+}
+dependencies {
+    implementation 'io.github.lemadane:java-async-await-library:0.1.0-beta.1'
+    // For Spring Boot applications, use the starter instead:
+    // implementation 'io.github.lemadane:java-async-await-library-spring-boot-starter:0.1.0-beta.1'
+}
+```
+
+```xml
+<dependency>
+    <groupId>io.github.lemadane</groupId>
+    <artifactId>java-async-await-library</artifactId>
+    <version>0.1.0-beta.1</version>
+</dependency>
+```
+
+### JitPack
+
 > [!NOTE]
 > **JitPack**: Use the repository and module coordinates below for `0.1.0-beta.1`.
 > JitPack coordinates follow the hosted repository name, `lemadane/java-async-await`.
 > For local development, use `publishToMavenLocal` with the `com.lemadane.async` group.
 
-### Gradle (Groovy)
+#### Gradle (Groovy)
 
 ```groovy
 repositories {
@@ -38,7 +61,7 @@ dependencies {
 }
 ```
 
-### Maven
+#### Maven
 
 ```xml
 <repositories>
@@ -868,3 +891,26 @@ For local downloads, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKE
 to a personal access token (classic) with `read:packages`, as described in the
 [GitHub registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry).
 JitPack remains available without credentials.
+
+### Publishing on Maven Central
+
+Central publications use `io.github.lemadane`, the verified namespace used for Jax.
+Enable this explicitly with `-PcentralRelease`; all three modules and their internal
+dependencies then use that group. Java package names remain `com.lemadane.async.await`.
+Ordinary local and GitHub Packages publications use `com.lemadane.async`.
+
+The build uses the same Central publishing plugin and signing configuration as Jax.
+Keep `mavenCentralUsername` and `mavenCentralPassword` in your private Gradle user
+properties. Local signing uses the GPG configuration there. CI can instead supply
+`signingInMemoryKey` and `signingInMemoryKeyPassword` as Gradle properties through
+`ORG_GRADLE_PROJECT_` environment variables. Never commit credentials or private keys.
+
+Validate and sign locally before publishing:
+
+```bash
+./gradlew --no-configuration-cache -PcentralRelease -PjavaToolchainVersion=25 clean build e2eTest validatePom publishToMavenLocal
+./gradlew --no-configuration-cache -PcentralRelease -PjavaToolchainVersion=25 publishAndReleaseToMavenCentral
+```
+
+The second command uploads signed artifacts to the Central Portal, waits for
+validation, and requests publication. Published versions cannot be overwritten.
