@@ -909,8 +909,11 @@ Validate and sign locally before publishing:
 
 ```bash
 ./gradlew --no-configuration-cache -PcentralRelease -PjavaToolchainVersion=25 clean build e2eTest validatePom publishToMavenLocal
-./gradlew --no-configuration-cache -PcentralRelease -PjavaToolchainVersion=25 publishAndReleaseToMavenCentral
+python3 scripts/publish-central.py
 ```
 
-The second command uploads signed artifacts to the Central Portal, waits for
-validation, and requests publication. Published versions cannot be overwritten.
+The second command uploads signed artifacts with the deployment name
+`lemadane-java-async-await-<version>` and requests automatic publication after
+Central validates them. Use `--prepare-only` to inspect the signed bundle without
+uploading. Check the returned deployment ID in Central for the publication status.
+Published versions cannot be overwritten.
