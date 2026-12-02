@@ -31,7 +31,7 @@ allprojects {
             xml.required = true
         }
     }
-    
+
     java {
         toolchain {
             languageVersion = JavaLanguageVersion.of(findProperty('javaToolchainVersion') ? Integer.parseInt(findProperty('javaToolchainVersion')) : 21)
@@ -48,7 +48,7 @@ allprojects {
 }
 
 // Only enable publishing for the library modules, not benchmarks or examples
-configure([project, project(':vt-async-await-spring-boot-autoconfigure'), project(':vt-async-await-spring-boot-starter')]) {
+configure([project, project(':java-async-library-spring-boot-autoconfigure'), project(':java-async-library-spring-boot-starter')]) {
     apply plugin: 'maven-publish'
     apply plugin: 'signing'
 
@@ -58,11 +58,12 @@ configure([project, project(':vt-async-await-spring-boot-autoconfigure'), projec
                 from components.java
 
                 pom {
-                    name = project.name == 'vt-async-await' ? 'Java Concurrent Async/Await' : project.name.replace('-', ' ')
-                    description = project.name == 'vt-async-await' ? 
-                        'Framework-neutral Java virtual-thread async/await library' : 
-                        "Spring Boot support for Java Concurrent Async/Await"
-                    url = 'https://github.com/lemadane/java-async-await'
+                    name = project == rootProject ? 'The Java Async Library' :
+                        'The Java Async Library — ' + project.name.replace('java-async-library-', '').replace('-', ' ')
+                    description = project == rootProject ?
+                        'The Java Async Library: framework-neutral virtual-thread concurrency for Java' :
+                        "Spring Boot support for The Java Async Library"
+                    url = 'https://github.com/lemadane/java-async-library'
                     licenses {
                         license {
                             name = 'MIT License'
@@ -76,9 +77,9 @@ configure([project, project(':vt-async-await-spring-boot-autoconfigure'), projec
                         }
                     }
                     scm {
-                        connection = 'scm:git:git://github.com/lemadane/java-async-await.git'
-                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-async-await.git'
-                        url = 'https://github.com/lemadane/java-async-await'
+                        connection = 'scm:git:git://github.com/lemadane/java-async-library.git'
+                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-async-library.git'
+                        url = 'https://github.com/lemadane/java-async-library'
                     }
                 }
             }
@@ -94,7 +95,7 @@ configure([project, project(':vt-async-await-spring-boot-autoconfigure'), projec
             }
             maven {
                 name = 'GitHubPackages'
-                url = 'https://maven.pkg.github.com/lemadane/java-async-await'
+                url = 'https://maven.pkg.github.com/lemadane/java-async-library'
                 credentials {
                     username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('githubActor') ?: 'lemadane'
                     password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('githubToken')
@@ -128,7 +129,7 @@ tasks.named('test') {
 tasks.register('stressTest', Test) {
     description = 'Runs high-concurrency correctness and stress tests.'
     group = 'verification'
-    
+
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
 
@@ -150,16 +151,16 @@ tasks.named('check') {
 tasks.register('validatePom') {
     description = 'Validates generated POM files for required Maven Central metadata.'
     group = 'verification'
-    
+
     def pomFiles = [
         file("${buildDir}/publications/mavenJava/pom-default.xml"),
-        file("${project(':vt-async-await-spring-boot-autoconfigure').buildDir}/publications/mavenJava/pom-default.xml"),
-        file("${project(':vt-async-await-spring-boot-starter').buildDir}/publications/mavenJava/pom-default.xml")
+        file("${project(':java-async-library-spring-boot-autoconfigure').buildDir}/publications/mavenJava/pom-default.xml"),
+        file("${project(':java-async-library-spring-boot-starter').buildDir}/publications/mavenJava/pom-default.xml")
     ]
-    
+
     dependsOn ':generatePomFileForMavenJavaPublication'
-    dependsOn ':vt-async-await-spring-boot-autoconfigure:generatePomFileForMavenJavaPublication'
-    dependsOn ':vt-async-await-spring-boot-starter:generatePomFileForMavenJavaPublication'
+    dependsOn ':java-async-library-spring-boot-autoconfigure:generatePomFileForMavenJavaPublication'
+    dependsOn ':java-async-library-spring-boot-starter:generatePomFileForMavenJavaPublication'
 
     inputs.files(pomFiles)
 
@@ -170,17 +171,17 @@ tasks.register('validatePom') {
             }
             println "Validating POM: ${pomFile}"
             def xml = new groovy.xml.XmlParser().parse(pomFile)
-            
+
             assert xml.name.text().trim() != "" : "POM name is missing"
             assert xml.description.text().trim() != "" : "POM description is missing"
             assert xml.url.text().trim() != "" : "POM url is missing"
-            
+
             assert xml.licenses.license.name.text().trim() != "" : "POM license name is missing"
             assert xml.licenses.license.url.text().trim() != "" : "POM license url is missing"
-            
+
             assert xml.developers.developer.id.text().trim() != "" : "POM developer id is missing"
             assert xml.developers.developer.name.text().trim() != "" : "POM developer name is missing"
-            
+
             assert xml.scm.url.text().trim() != "" : "POM scm url is missing"
             assert xml.scm.connection.text().trim() != "" : "POM scm connection is missing"
         }
@@ -191,7 +192,7 @@ tasks.register('validatePom') {
 tasks.register('e2eTest') {
     description = 'Runs Java and Spring application end-to-end scenarios.'
     group = 'verification'
-    dependsOn ':examples:vt-async-await-java:e2eTest', ':vt-async-await-spring-boot-autoconfigure:e2eTest'
+    dependsOn ':examples:java-async-library-java:e2eTest', ':java-async-library-spring-boot-autoconfigure:e2eTest'
 }
 
 // Merge execution data across modules so consumer tests contribute to library coverage.

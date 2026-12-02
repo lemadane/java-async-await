@@ -1,6 +1,6 @@
-# Java-Async-Await Concurrency Library
+# The Java Async Library
 
-Switching virtual-threads in your Spring Boot application is not enough. Try Java-Async-Await, A framework-neutral Java library providing virtual-thread `async`/`await` concurrency primitives for standard Java 21+ applications.
+The Java Async Library provides virtual-thread concurrency for Java 21+ and Spring Boot applications, with explicit `Async.start(...)` and instance `await()` operations.
 
 Using explicit start and await operations, this library does NOT introduce new Java language keywords. Instead, `async.await()` is a blocking operation on the current thread (which is extremely cheap on virtual threads).
 
@@ -32,7 +32,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'vt.async.await:vt-async-await:0.1.0-beta.1'
+    implementation 'com.lemadane.async:java-async-library:0.1.0-beta.1'
 }
 ```
 
@@ -40,8 +40,8 @@ dependencies {
 
 ```xml
 <dependency>
-    <groupId>vt.async.await</groupId>
-    <artifactId>vt-async-await</artifactId>
+    <groupId>com.lemadane.async</groupId>
+    <artifactId>java-async-library</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
 ```
@@ -71,25 +71,6 @@ public class CustomerDashboard {
 ```
 
 ---
-
-## Migrating to the Async API
-
-This beta API change removes the `VT` facade and facade-level single-operation awaits.
-The core package is `com.lemadane.async`; update imports accordingly.
-
-| Previous API | New API |
-| --- | --- |
-| `VT.async(...)` | `Async.start(...)` |
-| `runtime.async(...)` / `scope.async(...)` | `runtime.start(...)` / `scope.start(...)` |
-| `VT.await(async)` / `runtime.await(async)` / `scope.await(async)` | `async.await()` |
-| Facade `await(async, timeout)` | `async.await(timeout)` |
-| Facade `awaitAndCancel(async, timeout)` | `async.awaitAndCancel(timeout)` |
-| `VT.scope()` / `VT.scoped(...)` | `Async.scope()` / `Async.scoped(...)` |
-| `VT.all/any/race/allSettled/settledResults(...)` | Corresponding static methods on `Async` |
-
-`Async.start(...)` submits immediately; `await()` waits for an already-started operation.
-Runtime and scope factories use their configured executor and decorators. Instance awaits
-on scoped asyncs record handled outcomes so scope closure does not report them again.
 
 ## Complete API Summary List
 
@@ -139,7 +120,7 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 | :--- | :--- | :--- |
 | `runtime.start(...)` | Starts an async using this runtime’s executor and decorators. | [Details & Example](#1-async-creation--execution) |
 | `AsyncRuntime.builder()` | Configures thread prefix, decorators, exception handlers, or executors. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
-| `runtime.createUnstartedTask(...)` | Instantiates unstarted async in `CREATED` state. | [Details & Example](#1-async-creation--execution) |
+| [Deferred creation factory](src/main/java/com/lemadane/async/AsyncRuntime.java) | Instantiates unstarted async in `CREATED` state. | [Details & Example](#1-async-creation--execution) |
 | `AsyncDecorator.decorate(Runnable)` | Captures context on caller thread and restores on virtual thread. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
 
 ---
@@ -151,15 +132,15 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 **Gradle (Groovy):**
 ```groovy
 dependencies {
-    implementation 'vt.async.await:vt-async-await-spring-boot-starter:0.1.0-beta.1'
+    implementation 'com.lemadane.async:java-async-library-spring-boot-starter:0.1.0-beta.1'
 }
 ```
 
 **Maven (`pom.xml`):**
 ```xml
 <dependency>
-    <groupId>vt.async.await</groupId>
-    <artifactId>vt-async-await-spring-boot-starter</artifactId>
+    <groupId>com.lemadane.async</groupId>
+    <artifactId>java-async-library-spring-boot-starter</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
 ```
@@ -167,8 +148,8 @@ dependencies {
 ### Step 2: Configure Properties (`application.properties` or `application.yml`)
 
 ```properties
-vt.concurrent.enabled=true
-vt.concurrent.thread-name-prefix=booking-async-
+java.async.enabled=true
+java.async.thread-name-prefix=booking-async-
 ```
 
 ### Step 3: Inject `AsyncRuntime` into Spring Components
@@ -208,7 +189,7 @@ public class DashboardService {
 The starter automatically detects and configures context decorators in a deterministic order:
 1. **LocaleContext** (`LocaleContextHolder`)
 2. **MDC** (`org.slf4j.MDC`)
-3. **RequestAttributes** (`RequestContextHolder`) — **opt-in** via `vt.concurrent.propagate-request-context=true`
+3. **RequestAttributes** (`RequestContextHolder`) — **opt-in** via `java.async.propagate-request-context=true`
 4. **SecurityContext** (`SecurityContextHolder`)
 
 > **Security notes:**
@@ -251,19 +232,19 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Used for fire-and-forget or side-effect asyncs (e.g. audit logging, sending notifications).
 * **Code Example**:
   ```java
-  Async<Void> auditTask = Async.start("audit-log", () -> auditLogger.logEvent("login", userId));
+  Async<Void> auditAsync = Async.start("audit-log", () -> auditLogger.logEvent("login", userId));
   ```
 
-#### `runtime.createUnstartedTask(String name, Callable<T>/Runnable)` & `async.start()`
-* **Description**: Instantiates an async in the `CREATED` state without immediately starting its thread execution. Calling `.start()` triggers execution.
-* **Use Case**: Lazy initialization or deferred execution where async creation and execution timing must be decoupled.
-* **Code Example**:
-  ```java
-  Async<String> lazyTask = runtime.createUnstartedTask("lazy-async", () -> computeData());
-  // Later in execution flow:
-  lazyTask.start();
-  String result = lazyTask.await();
-  ```
+#### Deferred execution with `async.start()`
+
+Use the [runtime’s deferred creation factory](src/main/java/com/lemadane/async/AsyncRuntime.java)
+to create an `Async` in the `CREATED` state. This separates creation from execution.
+Once you have an unstarted handle, start it when needed:
+
+```java
+async.start();
+String result = async.await();
+```
 
 ---
 
@@ -274,8 +255,8 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Use Case**: Primary method for consuming an asynchronous async's output.
 * **Code Example**:
   ```java
-  Async<User> userTask = Async.start(() -> userService.get(id));
-  User user = userTask.await();
+  Async<User> userAsync = Async.start(() -> userService.get(id));
+  User user = userAsync.await();
   ```
 
 #### `async.await(Duration timeout)`
@@ -368,7 +349,7 @@ This section provides a complete reference of all API functions, their purpose, 
   ```
 
 #### `Async.allSettled(Collection<Async<T>>)`
-* **Description**: Awaits all async outcomes and returns an immutable snapshot of the async handles. Task failures do not throw; interruption of the waiting thread still throws and cancels the inputs.
+* **Description**: Awaits all async outcomes and returns an immutable snapshot of the async handles. Operation failures do not throw; interruption of the waiting thread still throws and cancels the inputs.
 * **Use Case**: Bulk processing or audit logging where individual failures should be inspected rather than aborting.
 * **Code Example**:
   ```java
@@ -401,7 +382,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Code Example**:
   ```java
   if (async.lifecycleState() == Async.State.RUNNING) {
-      System.out.println("Task is still processing...");
+      System.out.println("Operation is still processing...");
   }
   ```
 
@@ -417,7 +398,7 @@ This section provides a complete reference of all API functions, their purpose, 
 * **Description**: Diagnostic helpers to inspect running state, virtual thread backing, and async name.
 * **Code Example**:
   ```java
-  System.out.println("Task " + async.name() + " isVirtual=" + async.isVirtualThread());
+  System.out.println("Operation " + async.name() + " isVirtual=" + async.isVirtualThread());
   ```
 
 ---
@@ -425,13 +406,12 @@ This section provides a complete reference of all API functions, their purpose, 
 ### 6. Custom Runtime Configuration & Context Decorators
 
 #### `AsyncRuntime.builder()`
-* **Description**: Configures custom runtime settings: `threadNamePrefix`, `taskDecorator`, `uncaughtExceptionHandler`, and `executorService`.
+* **Description**: Configures custom runtime settings: `threadNamePrefix`, [context decorators](src/main/java/com/lemadane/async/AsyncRuntime.java), `uncaughtExceptionHandler`, and `executorService`.
 * **Use Case**: Application customization for custom thread naming, error handling, or context propagation.
 * **Code Example**:
   ```java
   AsyncRuntime runtime = AsyncRuntime.builder()
       .threadNamePrefix("my-app-worker-")
-      .taskDecorator(myDecorator)
       .build();
   ```
 
@@ -479,7 +459,7 @@ We distinguish between two timeout modes:
 
 ### Cancellation
 
-Tasks can be cancelled, which transitions their state to `CANCELLED` and interrupts their thread if running:
+Async operations can be cancelled, which transitions their state to `CANCELLED` and interrupts their thread if running:
 ```java
 Async<Customer> async = Async.start(() -> customerService.findRequired(id));
 boolean cancelled = async.cancel(true); // returns true if transitioned to CANCELLED
@@ -511,7 +491,7 @@ boolean cancelled = async.cancel(true); // returns true if transitioned to CANCE
   including `allSettled` and `settledResults`. Sharing those asyncs with other workflows
   also exposes those workflows to cancellation.
 - `uncaughtExceptionHandler` handles thread infrastructure failures for the default
-  launcher. Task and decorator failures are captured in the future and retrieved through
+  launcher. Operation and decorator failures are captured in the future and retrieved through
   await/get. Custom executors own their thread handlers.
 
 Use `runtime.scoped(operation)` when the scope must use a configured runtime's executor
@@ -539,7 +519,7 @@ All combinators accept ordinary `List<Async<T>>` variables.
 
 ### Async State & Lifecycle
 
-Every `Async` is backed by a `ManagedFutureTask` which serves as the **single authoritative completion source**. The async goes through a strict state machine represented by the `Async.State` enum:
+Every `Async` is backed by a managed future which serves as the **single authoritative completion source**. The async goes through a strict state machine represented by the `Async.State` enum:
 - `CREATED`: Async instantiated but not yet started (e.g. unstarted asyncs).
 - `RUNNING`: Virtual thread started and currently executing the async operation.
 - `SUCCESS`: Async completed successfully returning a value (or null).
@@ -548,7 +528,7 @@ Every `Async` is backed by a `ManagedFutureTask` which serves as the **single au
 
 #### Guarantees
 
-- **Authoritative Future Truth**: The async's lifecycle transition occurs inside the underlying `FutureTask` completion callback (`done()`), matching the future's terminal outcome.
+- **Authoritative Future Truth**: The async's lifecycle transition occurs inside the underlying the underlying future completion callback (`done()`), matching the future's terminal outcome.
 - **Single Terminal State Transition**: A async transitions to exactly one terminal state (`SUCCESS`, `FAILED`, or `CANCELLED`) exactly once. No terminal state may transition to any other state (e.g., calling `cancel()` after completion returns `false` and leaves the state unchanged).
 - **Exactly-Once Listeners**: Completion listeners execute at most once, only after reaching a terminal state. Listeners registered before completion run upon completion, and those registered after completion run immediately. No lock is held during listener callback execution.
 - **Decorator Correctness**: The entire execution chain (decorator setup, user operation execution, decorator cleanup/restore) is wrapped in the future's callable.
@@ -562,8 +542,8 @@ You can inspect the state in two ways:
 
 ### AsyncScope Concurrency & Safety
 
-The library's `AsyncScope` is a lightweight, non-preview alternative to Java's structured concurrency `StructuredTaskScope`. It offers:
-- **Atomic Operations**: Submissions and scope closure are fully synchronized under a lock. Tasks will never leak or start after the scope transitions to closed.
+The library's `AsyncScope` is a lightweight, non-preview alternative to Java’s preview structured-concurrency API. It offers:
+- **Atomic Operations**: Submissions and scope closure are fully synchronized under a lock. Async operations will never leak or start after the scope transitions to closed.
 - **Deadlock-Free Self-Close**: If an async running inside a scope calls `scope.close()` (for example, on a panic/fail-fast path), it does not deadlock waiting for itself.
 - **Automatic Leak Prevention**: Completed child asyncs are auto-removed from the scope's internal tracking, preventing unbounded memory growth.
 

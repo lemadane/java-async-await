@@ -2,12 +2,29 @@
 
 This document describes breaking API changes during the beta series.
 
-See the [Async API migration table](README.md#migrating-to-the-async-api) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async`.
+See the [Async API reference](README.md#complete-api-summary-list) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async`.
+
+## Library naming and coordinates
+
+The project is now **The Java Async Library**. Update dependencies to
+`com.lemadane.async:java-async-library:0.1.0-beta.1`, or use
+`com.lemadane.async:java-async-library-spring-boot-starter:0.1.0-beta.1` for Spring Boot.
+
+Spring integration now uses `com.lemadane.async.spring.JavaAsyncAutoConfiguration`
+and `JavaAsyncProperties`. Configuration keys use `java.async.*`, including
+`java.async.enabled`, `java.async.thread-name-prefix`, and
+`java.async.propagate-request-context`. Update application configuration accordingly.
+The default worker prefix is `java-async-`.
+
+Gradle module paths and example directories now begin with `java-async-library`.
+This is a breaking rename; legacy coordinates and configuration keys are not aliases.
+Repository and publishing URLs now target `lemadane/java-async-library`; renaming the
+hosted GitHub repository is a separate operation from these source changes.
 
 ## 1. Exception Handling for Awaiting Interruption
 
 ### Old Behavior
-When the thread awaiting a task was interrupted, the library threw a `CancellationException` with the `InterruptedException` as the cause.
+When the thread awaiting a operation was interrupted, the library threw a `CancellationException` with the `InterruptedException` as the cause.
 
 ### New Behavior
 The library now throws a dedicated `com.lemadane.async.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
@@ -18,7 +35,7 @@ Update your exception catching blocks to expect `AsyncInterruptedException` inst
 ```java
 // Before
 try {
-    VT.await(task);
+    VT.await(async);
 } catch (CancellationException e) {
     if (e.getCause() instanceof InterruptedException) {
         // Handle awaiting thread interruption
@@ -38,20 +55,20 @@ try {
 ## 2. Await Timeouts and Async Cancellation
 
 ### Old Behavior
-Awaiting a task with a timeout (`VT.await(task, timeout)`) only stopped waiting (throwing `AsyncTimeoutException`) and left the child task running.
+Awaiting a operation with a timeout (`VT.await(async, timeout)`) only stopped waiting (throwing `AsyncTimeoutException`) and left the child operation running.
 
 ### New Behavior
-The default behavior remains the same (stopping waiting without cancelling). However, we have added a new helper `async.awaitAndCancel(timeout)` which explicitly cancels the task if it times out.
+The default behavior remains the same (stopping waiting without cancelling). However, we have added a new helper `async.awaitAndCancel(timeout)` which explicitly cancels the operation if it times out.
 
 ### Migration Action
-If you want the task to be cancelled on timeout, migrate from:
+If you want the operation to be cancelled on timeout, migrate from:
 
 ```java
 // Before
 try {
-    VT.await(task, timeout);
+    VT.await(async, timeout);
 } catch (AsyncTimeoutException e) {
-    task.cancel(true);
+    async.cancel(true);
     throw e;
 }
 
@@ -82,7 +99,7 @@ thread and are outside that await guarantee.
 
 Scoped instance awaits and scope combinator calls consume their reported outcomes. `close()` still joins
 unfinished runners but does not repeat those failures. A timeout or awaiting-thread
-interruption does not consume a task's business failure.
+interruption does not consume a operation's business failure.
 
 `allSettled` now returns an immutable snapshot. Replace code relying on collection identity
 or mutating that result. Use `new ArrayList<>(result)` if a mutable copy is needed.

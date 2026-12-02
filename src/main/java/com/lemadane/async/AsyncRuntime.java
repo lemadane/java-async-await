@@ -584,7 +584,7 @@ public final class AsyncRuntime implements AutoCloseable {
      * Builder for configuring and creating an {@link AsyncRuntime}.
      */
     public static final class Builder {
-        String threadNamePrefix = "vt-task-";
+        String threadNamePrefix = "java-async-";
         AsyncDecorator taskDecorator = AsyncDecorator.identity();
         Thread.UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) ->
                 LOGGER.log(System.Logger.Level.ERROR,

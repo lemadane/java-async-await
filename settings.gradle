@@ -1,9 +1,9 @@
-rootProject.name = 'java-async-await'
+rootProject.name = 'java-async-library'
 
-include 'vt-async-await-spring-boot-autoconfigure'
-include 'vt-async-await-spring-boot-starter'
-include 'examples:vt-async-await-java'
-project(':examples:vt-async-await-java').projectDir = new File(settingsDir, 'examples/vt-async-await-java')
-include 'examples:vt-async-await-spring-boot'
-project(':examples:vt-async-await-spring-boot').projectDir = new File(settingsDir, 'examples/vt-async-await-spring-boot')
+include 'java-async-library-spring-boot-autoconfigure'
+include 'java-async-library-spring-boot-starter'
+include 'examples:java-async-library-java'
+project(':examples:java-async-library-java').projectDir = new File(settingsDir, 'examples/java-async-library-java')
+include 'examples:java-async-library-spring-boot'
+project(':examples:java-async-library-spring-boot').projectDir = new File(settingsDir, 'examples/java-async-library-spring-boot')
 include 'benchmarks'

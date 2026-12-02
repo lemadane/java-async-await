@@ -1,6 +1,6 @@
-# Contributing to vt-async-await
+# Contributing to The Java Async Library
 
-Thank you for your interest in contributing to `vt-async-await`! We welcome bug reports, feature suggestions, and pull requests.
+Thank you for your interest in contributing to `The Java Async Library`! We welcome bug reports, feature suggestions, and pull requests.
 
 ## Development Setup
 
@@ -29,6 +29,6 @@ To compile and run the JMH performance benchmarks:
 ## Pull Request Guidelines
 
 1. **Keep it Dependency-Light**: Do not add third-party dependencies to the core module.
-2. **Follow Concurrency Principles**: Ensure all operations are thread-safe and avoid holding locks over blocking calls (e.g. while waiting for task completions).
+2. **Follow Concurrency Principles**: Ensure all operations are thread-safe and avoid holding locks over blocking calls (e.g. while waiting for operations to complete).
 3. **No Preview Features**: Keep the production source free from Java preview features.
 4. **Write Tests**: Every fix or feature must include unit tests and/or stress tests where applicable.
