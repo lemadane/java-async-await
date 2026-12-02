@@ -835,3 +835,36 @@ are required for this public repository’s JitPack build.
 After pushing a version tag, request that version on
 [JitPack](https://jitpack.io/#lemadane/java-async-await) and inspect its build log.
 Publication is verified by resolving the core and Spring starter artifacts from JitPack.
+
+### Publishing on GitHub Packages
+
+The **Publish GitHub Packages** workflow builds and verifies all three library modules,
+then publishes them independently of Maven Central. It runs for version tags (with or
+without a `v` prefix), published releases, or a manual run from GitHub Actions. The tag
+must match the version in `gradle.properties`. The workflow uses its built-in
+`GITHUB_TOKEN` with `packages: write`; no separate publishing secret is required.
+A separate consumer then downloads the published Spring starter and its dependencies
+and verifies both the core API and Spring Boot auto-configuration.
+
+To install from GitHub Packages, configure authenticated access:
+
+```groovy
+repositories {
+    mavenCentral()
+    maven {
+        url = uri("https://maven.pkg.github.com/lemadane/java-async-await")
+        credentials {
+            username = System.getenv("GITHUB_ACTOR")
+            password = System.getenv("GITHUB_TOKEN")
+        }
+    }
+}
+dependencies {
+    implementation 'com.lemadane.async:java-async-await-library:0.1.0-beta.1'
+}
+```
+
+For local downloads, set `GITHUB_ACTOR` to your GitHub username and `GITHUB_TOKEN`
+to a personal access token (classic) with `read:packages`, as described in the
+[GitHub registry documentation](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-gradle-registry).
+JitPack remains available without credentials.
