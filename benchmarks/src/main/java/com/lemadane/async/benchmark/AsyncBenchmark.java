@@ -2,9 +2,9 @@ package com.lemadane.async.benchmark;
 
 import org.openjdk.jmh.annotations.*;
 
-import com.lemadane.async.Async;
-import com.lemadane.async.AsyncRuntime;
-import com.lemadane.async.AsyncScope;
+import com.lemadane.async.await.Async;
+import com.lemadane.async.await.AsyncRuntime;
+import com.lemadane.async.await.AsyncScope;
 
 import java.util.concurrent.TimeUnit;
 

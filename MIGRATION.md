@@ -2,13 +2,13 @@
 
 This document describes breaking API changes during the beta series.
 
-See the [Async API reference](README.md#complete-api-summary-list) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async`.
+See the [Async API reference](README.md#complete-api-summary-list) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async.await`.
 
 ## Library naming and coordinates
 
-The project is now **The Java Async Library**. Update dependencies to
-`com.lemadane.async:java-async-library:0.1.0-beta.1`, or use
-`com.lemadane.async:java-async-library-spring-boot-starter:0.1.0-beta.1` for Spring Boot.
+The project is now **The Java Async Await Library**. Update dependencies to
+`com.lemadane.async:java-async-await-library:0.1.0-beta.1`, or use
+`com.lemadane.async:java-async-await-library-spring-boot-starter:0.1.0-beta.1` for Spring Boot.
 
 Spring integration now uses `com.lemadane.async.spring.JavaAsyncAutoConfiguration`
 and `JavaAsyncProperties`. Configuration keys use `java.async.*`, including
@@ -16,9 +16,9 @@ and `JavaAsyncProperties`. Configuration keys use `java.async.*`, including
 `java.async.propagate-request-context`. Update application configuration accordingly.
 The default worker prefix is `java-async-`.
 
-Gradle module paths and example directories now begin with `java-async-library`.
+Gradle module paths and example directories now begin with `java-async-await-library`.
 This is a breaking rename; legacy coordinates and configuration keys are not aliases.
-Repository and publishing URLs now target `lemadane/java-async-library`; renaming the
+Repository and publishing URLs now target `lemadane/java-async-await-library`; renaming the
 hosted GitHub repository is a separate operation from these source changes.
 
 ## 1. Exception Handling for Awaiting Interruption
@@ -27,7 +27,7 @@ hosted GitHub repository is a separate operation from these source changes.
 When the thread awaiting a operation was interrupted, the library threw a `CancellationException` with the `InterruptedException` as the cause.
 
 ### New Behavior
-The library now throws a dedicated `com.lemadane.async.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
+The library now throws a dedicated `com.lemadane.async.await.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
 
 ### Migration Action
 Update your exception catching blocks to expect `AsyncInterruptedException` instead of `CancellationException` when dealing with awaiting thread interruptions:

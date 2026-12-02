@@ -1,6 +1,6 @@
-# The Java Async Library
+# The Java Async Await Library
 
-The Java Async Library provides virtual-thread concurrency for Java 21+ and Spring Boot applications, with explicit `Async.start(...)` and instance `await()` operations.
+The Java Async Await Library provides virtual-thread concurrency for Java 21+ and Spring Boot applications, with explicit `Async.start(...)` and instance `await()` operations.
 
 Using explicit start and await operations, this library does NOT introduce new Java language keywords. Instead, `async.await()` is a blocking operation on the current thread (which is extremely cheap on virtual threads).
 
@@ -32,7 +32,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.lemadane.async:java-async-library:0.1.0-beta.1'
+    implementation 'com.lemadane.async:java-async-await-library:0.1.0-beta.1'
 }
 ```
 
@@ -41,7 +41,7 @@ dependencies {
 ```xml
 <dependency>
     <groupId>com.lemadane.async</groupId>
-    <artifactId>java-async-library</artifactId>
+    <artifactId>java-async-await-library</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
 ```
@@ -51,7 +51,7 @@ dependencies {
 ## Quick Start (Plain Java)
 
 ```java
-import com.lemadane.async.Async;
+import com.lemadane.async.await.Async;
 
 public class CustomerDashboard {
 
@@ -74,9 +74,9 @@ public class CustomerDashboard {
 
 ## Complete API Summary List
 
-Here is the master quick-reference list of all public APIs provided by `com.lemadane.async`:
+Here is the master quick-reference list of all public APIs provided by `com.lemadane.async.await`:
 
-### 1. Default Runtime Operations (`com.lemadane.async.Async`)
+### 1. Default Runtime Operations (`com.lemadane.async.await.Async`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `Async.start(Callable<T>)` | Submits a value-returning operation on a virtual thread. | [Details & Example](#1-async-creation--execution) |
@@ -91,7 +91,7 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 | `Async.allSettled(Collection<Async<T>>)` | Returns settled handles; wait interruption still throws. | [Details & Example](#4-promise-combinators) |
 | `Async.settledResults(Collection<Async<T>>)` | Returns immutable success, failure, or cancellation outcomes. | [Details & Example](#completion-deadlines-and-ownership) |
 
-### 2. Async Handle (`com.lemadane.async.Async<T>`)
+### 2. Async Handle (`com.lemadane.async.await.Async<T>`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `async.await()` | Cheaply blocks until async finishes and unwraps result. | [Details & Example](#2-awaiting--timeout-control) |
@@ -106,7 +106,7 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 | `async.isVirtualThread()` | Returns `true` if executing on a virtual thread. | [Details & Example](#5-async-lifecycle--completion-callbacks) |
 | `async.name()` | Returns logical name of async. | [Details & Example](#5-async-lifecycle--completion-callbacks) |
 
-### 3. Structured Scope (`com.lemadane.async.AsyncScope`)
+### 3. Structured Scope (`com.lemadane.async.await.AsyncScope`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `scope.start(...)` | Spawns an async bound to scope lifecycle. | [Details & Example](#3-structured-concurrency-scopes) |
@@ -115,12 +115,12 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 | `scope.all(...)` / `scope.any(...)` / `scope.race(...)` / `scope.allSettled(...)` / `scope.settledResults(...)` | Scope-bound combinators. | [Details & Example](#4-promise-combinators) |
 | `scope.close()` | Auto-closes scope, joining active child asyncs. | [Details & Example](#3-structured-concurrency-scopes) |
 
-### 4. Custom Runtime & Context Decorators (`com.lemadane.async.AsyncRuntime`)
+### 4. Custom Runtime & Context Decorators (`com.lemadane.async.await.AsyncRuntime`)
 | API Method | Summary | Detailed Link |
 | :--- | :--- | :--- |
 | `runtime.start(...)` | Starts an async using this runtime’s executor and decorators. | [Details & Example](#1-async-creation--execution) |
 | `AsyncRuntime.builder()` | Configures thread prefix, decorators, exception handlers, or executors. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
-| [Deferred creation factory](src/main/java/com/lemadane/async/AsyncRuntime.java) | Instantiates unstarted async in `CREATED` state. | [Details & Example](#1-async-creation--execution) |
+| [Deferred creation factory](src/main/java/com/lemadane/async/await/AsyncRuntime.java) | Instantiates unstarted async in `CREATED` state. | [Details & Example](#1-async-creation--execution) |
 | `AsyncDecorator.decorate(Runnable)` | Captures context on caller thread and restores on virtual thread. | [Details & Example](#6-custom-runtime-configuration--context-decorators) |
 
 ---
@@ -132,7 +132,7 @@ Here is the master quick-reference list of all public APIs provided by `com.lema
 **Gradle (Groovy):**
 ```groovy
 dependencies {
-    implementation 'com.lemadane.async:java-async-library-spring-boot-starter:0.1.0-beta.1'
+    implementation 'com.lemadane.async:java-async-await-library-spring-boot-starter:0.1.0-beta.1'
 }
 ```
 
@@ -140,7 +140,7 @@ dependencies {
 ```xml
 <dependency>
     <groupId>com.lemadane.async</groupId>
-    <artifactId>java-async-library-spring-boot-starter</artifactId>
+    <artifactId>java-async-await-library-spring-boot-starter</artifactId>
     <version>0.1.0-beta.1</version>
 </dependency>
 ```
@@ -237,7 +237,7 @@ This section provides a complete reference of all API functions, their purpose, 
 
 #### Deferred execution with `async.start()`
 
-Use the [runtime’s deferred creation factory](src/main/java/com/lemadane/async/AsyncRuntime.java)
+Use the [runtime’s deferred creation factory](src/main/java/com/lemadane/async/await/AsyncRuntime.java)
 to create an `Async` in the `CREATED` state. This separates creation from execution.
 Once you have an unstarted handle, start it when needed:
 
@@ -406,7 +406,7 @@ String result = async.await();
 ### 6. Custom Runtime Configuration & Context Decorators
 
 #### `AsyncRuntime.builder()`
-* **Description**: Configures custom runtime settings: `threadNamePrefix`, [context decorators](src/main/java/com/lemadane/async/AsyncRuntime.java), `uncaughtExceptionHandler`, and `executorService`.
+* **Description**: Configures custom runtime settings: `threadNamePrefix`, [context decorators](src/main/java/com/lemadane/async/await/AsyncRuntime.java), `uncaughtExceptionHandler`, and `executorService`.
 * **Use Case**: Application customization for custom thread naming, error handling, or context propagation.
 * **Code Example**:
   ```java

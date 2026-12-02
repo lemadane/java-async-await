@@ -1,6 +1,6 @@
-# Contributing to The Java Async Library
+# Contributing to The Java Async Await Library
 
-Thank you for your interest in contributing to `The Java Async Library`! We welcome bug reports, feature suggestions, and pull requests.
+Thank you for your interest in contributing to `The Java Async Await Library`! We welcome bug reports, feature suggestions, and pull requests.
 
 ## Development Setup
 
