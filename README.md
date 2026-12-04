@@ -102,12 +102,12 @@ public class CustomerDashboard {
     public Dashboard loadCustomerDashboard(String id) {
         
         // Immediate parallel submission on virtual threads
-        Concur<Customer> findCustomer = Concur.start(() -> customerService.findRequired(id));
-        Concur<List<Order>> findCustomerOrders = Concur.start(() -> orderService.findForCustomer(id));
+        var findCustomer = Concur.start(() -> customerService.findRequired(id));
+        var findCustomerOrders = Concur.start(() -> orderService.findForCustomer(id));
 
         // Await results
-        Customer customer = findCustomer.await();
-        List<Order> orders = findCustomerOrders.await();
+        var customer = findCustomer.await();
+        var orders = findCustomerOrders.await();
 
         return new Dashboard(customer, orders);
     }
