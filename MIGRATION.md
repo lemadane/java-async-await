@@ -18,12 +18,11 @@ For Spring Boot, use `java-concur-spring-boot-starter` instead of the core artif
 The autoconfiguration artifact is `java-concur-spring-boot-autoconfigure`.
 
 These are the prepared 0.3.0 coordinates; availability requires a separate release.
-Repository and registry URLs target the planned rename from
-`https://github.com/lemadane/java-async-await` to
-`https://github.com/lemadane/java-concur`. Until that rename and a release occur,
+Repository and registry URLs now target `https://github.com/lemadane/concur`.
+Before remote publication,
 build locally with `./gradlew publishToMavenLocal` and resolve the new local group.
-Future JitPack coordinates use `com.github.lemadane.java-concur` and the new module
-names after the repository rename and version tag exist.
+JitPack coordinates use `com.github.lemadane.concur` and the new module
+names once the version tag exists.
 
 ## 2. Replace package imports
 

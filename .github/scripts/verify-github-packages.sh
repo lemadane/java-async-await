@@ -14,7 +14,7 @@ repositories {
     exclusiveContent {
         forRepository {
             maven {
-                url = uri('https://maven.pkg.github.com/lemadane/java-concur')
+                url = uri('https://maven.pkg.github.com/lemadane/concur')
                 credentials {
                     username = System.getenv('GITHUB_ACTOR')
                     password = System.getenv('GITHUB_TOKEN')

@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Rebranded as **Java Concur — Modern Concurrency, Simplified.**
 - Breaking naming migration from 0.1.0: `Async*` types become `Concur*`, packages move to `com.lemadane.concur`, and modules use `java-concur` names. No legacy wrappers are provided.
 - Spring configuration moves from `java.async.*` to `java.concur.*`; the default thread prefix is `java-concur-`.
-- Maven Central keeps `io.github.lemadane`; local/GitHub Packages use `com.lemadane.concur`. Repository metadata targets the planned `lemadane/java-concur` rename.
+- Maven Central keeps `io.github.lemadane`; local/GitHub Packages use `com.lemadane.concur`. Repository metadata targets `lemadane/concur`.
 - Existing task execution, Future compatibility, lifecycle, cancellation, timeout, and context propagation contracts are preserved by the rename.
 - `allSettled` returns an immutable snapshot of task handles instead of the caller's collection.
 - Documented callback execution threads, combinator cancellation ownership, and uncaught-handler limitations.

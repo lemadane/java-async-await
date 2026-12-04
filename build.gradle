@@ -69,7 +69,7 @@ configure([project, project(':java-concur-spring-boot-autoconfigure'), project('
                     description = project == rootProject ?
                         'Java Concur is a lightweight, framework-neutral concurrency library powered by Java Virtual Threads, designed to simplify concurrent programming in Java without requiring complex callback chains or reactive programming.' :
                         "Spring Boot support for Java Concur"
-                    url = 'https://github.com/lemadane/java-concur'
+                    url = 'https://github.com/lemadane/concur'
                     licenses {
                         license {
                             name = 'MIT License'
@@ -83,9 +83,9 @@ configure([project, project(':java-concur-spring-boot-autoconfigure'), project('
                         }
                     }
                     scm {
-                        connection = 'scm:git:git://github.com/lemadane/java-concur.git'
-                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-concur.git'
-                        url = 'https://github.com/lemadane/java-concur'
+                        connection = 'scm:git:git://github.com/lemadane/concur.git'
+                        developerConnection = 'scm:git:ssh://github.com/lemadane/concur.git'
+                        url = 'https://github.com/lemadane/concur'
                     }
                 }
             }
@@ -93,7 +93,7 @@ configure([project, project(':java-concur-spring-boot-autoconfigure'), project('
         repositories {
             maven {
                 name = 'GitHubPackages'
-                url = 'https://maven.pkg.github.com/lemadane/java-concur'
+                url = 'https://maven.pkg.github.com/lemadane/concur'
                 credentials {
                     username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('githubActor') ?: 'lemadane'
                     password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('githubToken')
@@ -184,7 +184,7 @@ tasks.register('validatePom') {
             assert xml.groupId.text() == expectedGroup : "Incorrect publication group"
             assert xml.artifactId.text() == expectedArtifacts[index] : "Incorrect artifact name"
             assert xml.version.text() == expectedVersion : "Incorrect publication version"
-            assert xml.url.text() == 'https://github.com/lemadane/java-concur' : "Incorrect repository URL"
+            assert xml.url.text() == 'https://github.com/lemadane/concur' : "Incorrect repository URL"
             xml.dependencies.dependency.findAll { it.artifactId.text().startsWith('java-concur') }.each { dependency ->
                 assert dependency.groupId.text() == expectedGroup : "Incorrect internal dependency group"
                 assert dependency.version.text() == expectedVersion : "Incorrect internal dependency version"

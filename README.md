@@ -29,8 +29,7 @@ Using explicit start and await operations, this library does NOT introduce new J
 ## Installation
 
 The coordinates below are prepared for the 0.3.0 release. Remote availability requires
-publication; GitHub Packages and JitPack URLs also require the planned repository
-rename to `lemadane/java-concur`. For local use now, run `./gradlew publishToMavenLocal`
+publication. The GitHub repository is `lemadane/concur`. For local use, run `./gradlew publishToMavenLocal`
 and use `com.lemadane.concur:java-concur:0.3.0` with `mavenLocal()`.
 
 ### Maven Central
@@ -58,7 +57,7 @@ dependencies {
 
 > [!NOTE]
 > **JitPack**: Use the repository and module coordinates below for `0.3.0`.
-> JitPack coordinates follow the hosted repository name, `lemadane/java-concur`.
+> JitPack coordinates follow the hosted repository name, `lemadane/concur`.
 > For local development, use `publishToMavenLocal` with the `com.lemadane.concur` group.
 
 #### Gradle (Groovy)
@@ -70,7 +69,7 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.github.lemadane.java-concur:java-concur:0.3.0'
+    implementation 'com.github.lemadane.concur:java-concur:0.3.0'
 }
 ```
 
@@ -85,7 +84,7 @@ dependencies {
 </repositories>
 
 <dependency>
-    <groupId>com.github.lemadane.java-concur</groupId>
+    <groupId>com.github.lemadane.concur</groupId>
     <artifactId>java-concur</artifactId>
     <version>0.3.0</version>
 </dependency>
@@ -880,7 +879,7 @@ The bytecode target remains Java 21. No Maven Central or GitHub Packages credent
 are required for this public repository’s JitPack build.
 
 After pushing a version tag, request that version on
-[JitPack](https://jitpack.io/#lemadane/java-concur) and inspect its build log.
+[JitPack](https://jitpack.io/#lemadane/concur) and inspect its build log.
 Publication is verified by resolving the core and Spring starter artifacts from JitPack.
 
 ### Publishing on GitHub Packages
@@ -899,7 +898,7 @@ To install from GitHub Packages, configure authenticated access:
 repositories {
     mavenCentral()
     maven {
-        url = uri("https://maven.pkg.github.com/lemadane/java-concur")
+        url = uri("https://maven.pkg.github.com/lemadane/concur")
         credentials {
             username = System.getenv("GITHUB_ACTOR")
             password = System.getenv("GITHUB_TOKEN")
