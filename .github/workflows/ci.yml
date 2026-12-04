@@ -1,4 +1,4 @@
-name: CI Build
+name: Java Concur — CI Build
 
 on:
   push:

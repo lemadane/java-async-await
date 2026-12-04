@@ -11,4 +11,5 @@ dependencies {
 tasks.register('benchmark', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.openjdk.jmh.Main'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
 }

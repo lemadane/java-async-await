@@ -54,7 +54,7 @@ allprojects {
 }
 
 // Only enable publishing for the library modules, not benchmarks or examples
-configure([project, project(':java-async-await-library-spring-boot-autoconfigure'), project(':java-async-await-library-spring-boot-starter')]) {
+configure([project, project(':java-concur-spring-boot-autoconfigure'), project(':java-concur-spring-boot-starter')]) {
     apply plugin: 'maven-publish'
     apply plugin: 'signing'
 
@@ -64,12 +64,12 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
                 from components.java
 
                 pom {
-                    name = project == rootProject ? 'The Java Async Await Library' :
-                        'The Java Async Await Library — ' + project.name.replace('java-async-await-library-', '').replace('-', ' ')
+                    name = project == rootProject ? 'Java Concur' :
+                        'Java Concur — ' + project.name.replace('java-concur-', '').replace('-', ' ')
                     description = project == rootProject ?
-                        'The Java Async Await Library: framework-neutral virtual-thread concurrency for Java' :
-                        "Spring Boot support for The Java Async Await Library"
-                    url = 'https://github.com/lemadane/java-async-await'
+                        'Java Concur is a lightweight, framework-neutral concurrency library powered by Java Virtual Threads, designed to simplify concurrent programming in Java without requiring complex callback chains or reactive programming.' :
+                        "Spring Boot support for Java Concur"
+                    url = 'https://github.com/lemadane/java-concur'
                     licenses {
                         license {
                             name = 'MIT License'
@@ -83,9 +83,9 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
                         }
                     }
                     scm {
-                        connection = 'scm:git:git://github.com/lemadane/java-async-await.git'
-                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-async-await.git'
-                        url = 'https://github.com/lemadane/java-async-await'
+                        connection = 'scm:git:git://github.com/lemadane/java-concur.git'
+                        developerConnection = 'scm:git:ssh://github.com/lemadane/java-concur.git'
+                        url = 'https://github.com/lemadane/java-concur'
                     }
                 }
             }
@@ -93,7 +93,7 @@ configure([project, project(':java-async-await-library-spring-boot-autoconfigure
         repositories {
             maven {
                 name = 'GitHubPackages'
-                url = 'https://maven.pkg.github.com/lemadane/java-async-await'
+                url = 'https://maven.pkg.github.com/lemadane/java-concur'
                 credentials {
                     username = System.getenv('GITHUB_ACTOR') ?: project.findProperty('githubActor') ?: 'lemadane'
                     password = System.getenv('GITHUB_TOKEN') ?: project.findProperty('githubToken')
@@ -157,24 +157,38 @@ tasks.register('validatePom') {
 
     def pomFiles = [
         file("${buildDir}/publications/mavenJava/pom-default.xml"),
-        file("${project(':java-async-await-library-spring-boot-autoconfigure').buildDir}/publications/mavenJava/pom-default.xml"),
-        file("${project(':java-async-await-library-spring-boot-starter').buildDir}/publications/mavenJava/pom-default.xml")
+        file("${project(':java-concur-spring-boot-autoconfigure').buildDir}/publications/mavenJava/pom-default.xml"),
+        file("${project(':java-concur-spring-boot-starter').buildDir}/publications/mavenJava/pom-default.xml")
     ]
 
     dependsOn ':generatePomFileForMavenJavaPublication'
-    dependsOn ':java-async-await-library-spring-boot-autoconfigure:generatePomFileForMavenJavaPublication'
-    dependsOn ':java-async-await-library-spring-boot-starter:generatePomFileForMavenJavaPublication'
+    dependsOn ':java-concur-spring-boot-autoconfigure:generatePomFileForMavenJavaPublication'
+    dependsOn ':java-concur-spring-boot-starter:generatePomFileForMavenJavaPublication'
 
+    def expectedGroup = project.group.toString()
+    def expectedVersion = project.version.toString()
+    def expectedArtifacts = ['java-concur', 'java-concur-spring-boot-autoconfigure',
+                             'java-concur-spring-boot-starter']
     inputs.files(pomFiles)
+    inputs.property('expectedGroup', expectedGroup)
+    inputs.property('expectedVersion', expectedVersion)
 
     doLast {
-        pomFiles.each { pomFile ->
+        pomFiles.eachWithIndex { pomFile, index ->
             if (!pomFile.exists()) {
                 throw new GradleException("POM file does not exist at ${pomFile}. Run generatePomFileForMavenJavaPublication first.")
             }
             println "Validating POM: ${pomFile}"
             def xml = new groovy.xml.XmlParser().parse(pomFile)
 
+            assert xml.groupId.text() == expectedGroup : "Incorrect publication group"
+            assert xml.artifactId.text() == expectedArtifacts[index] : "Incorrect artifact name"
+            assert xml.version.text() == expectedVersion : "Incorrect publication version"
+            assert xml.url.text() == 'https://github.com/lemadane/java-concur' : "Incorrect repository URL"
+            xml.dependencies.dependency.findAll { it.artifactId.text().startsWith('java-concur') }.each { dependency ->
+                assert dependency.groupId.text() == expectedGroup : "Incorrect internal dependency group"
+                assert dependency.version.text() == expectedVersion : "Incorrect internal dependency version"
+            }
             assert xml.name.text().trim() != "" : "POM name is missing"
             assert xml.description.text().trim() != "" : "POM description is missing"
             assert xml.url.text().trim() != "" : "POM url is missing"
@@ -195,7 +209,7 @@ tasks.register('validatePom') {
 tasks.register('e2eTest') {
     description = 'Runs Java and Spring application end-to-end scenarios.'
     group = 'verification'
-    dependsOn ':examples:java-async-await-library-java:e2eTest', ':java-async-await-library-spring-boot-autoconfigure:e2eTest'
+    dependsOn ':examples:java-concur-java:e2eTest', ':java-concur-spring-boot-autoconfigure:e2eTest'
 }
 
 // Merge execution data across modules so consumer tests contribute to library coverage.

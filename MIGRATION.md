@@ -1,110 +1,129 @@
-# Migration Guide
+# Migrating to Java Concur 0.3.0
 
-This document describes breaking API changes during the beta series.
+Java Concur — **Modern Concurrency, Simplified.**
 
-See the [Async API reference](README.md#complete-api-summary-list) for the move to `Async.start(...)` and instance awaits. Core imports now use `com.lemadane.async.await`.
+Version 0.3.0 is an intentional breaking naming migration from Java Async Await
+Library 0.1.0. The task execution and lifecycle contracts remain unchanged. There
+are no legacy aliases or compatibility wrappers. Previously published artifacts
+remain unaffected.
 
-## Library naming and coordinates
+## 1. Replace dependency coordinates
 
-The project is now **The Java Async Await Library**. Update dependencies to
-`com.lemadane.async:java-async-await-library:0.1.0-beta.1`, or use
-`com.lemadane.async:java-async-await-library-spring-boot-starter:0.1.0-beta.1` for Spring Boot.
+| Registry | Previous core coordinates | New core coordinates |
+| --- | --- | --- |
+| Maven Central | `io.github.lemadane:java-async-await-library:0.1.0` | `io.github.lemadane:java-concur:0.3.0` |
+| Local / GitHub Packages | `com.lemadane.async:java-async-await-library:0.1.0` | `com.lemadane.concur:java-concur:0.3.0` |
 
-Spring integration now uses `com.lemadane.async.spring.JavaAsyncAutoConfiguration`
-and `JavaAsyncProperties`. Configuration keys use `java.async.*`, including
-`java.async.enabled`, `java.async.thread-name-prefix`, and
-`java.async.propagate-request-context`. Update application configuration accordingly.
-The default worker prefix is `java-async-`.
+For Spring Boot, use `java-concur-spring-boot-starter` instead of the core artifact.
+The autoconfiguration artifact is `java-concur-spring-boot-autoconfigure`.
 
-Gradle module paths and example directories now begin with `java-async-await-library`.
-This is a breaking rename; legacy coordinates and configuration keys are not aliases.
-The hosted repository is `lemadane/java-async-await`. JitPack coordinates use that
-repository name, while module names use `java-async-await-library`.
+These are the prepared 0.3.0 coordinates; availability requires a separate release.
+Repository and registry URLs target the planned rename from
+`https://github.com/lemadane/java-async-await` to
+`https://github.com/lemadane/java-concur`. Until that rename and a release occur,
+build locally with `./gradlew publishToMavenLocal` and resolve the new local group.
+Future JitPack coordinates use `com.github.lemadane.java-concur` and the new module
+names after the repository rename and version tag exist.
 
-## 1. Exception Handling for Awaiting Interruption
+## 2. Replace package imports
 
-### Old Behavior
-When the thread awaiting a operation was interrupted, the library threw a `CancellationException` with the `InterruptedException` as the cause.
+| Previous package | New package |
+| --- | --- |
+| `com.lemadane.async.await` | `com.lemadane.concur` |
+| `com.lemadane.async.await.internal` | `com.lemadane.concur.internal` |
+| `com.lemadane.async.spring` | `com.lemadane.concur.spring` |
+| `com.lemadane.async.benchmark` | `com.lemadane.concur.benchmark` |
 
-### New Behavior
-The library now throws a dedicated `com.lemadane.async.await.AsyncInterruptedException` (unchecked), which preserves the original `InterruptedException` as its cause and restores the thread's interrupt flag.
+Internal implementation classes remain internal implementation details.
 
-### Migration Action
-Update your exception catching blocks to expect `AsyncInterruptedException` instead of `CancellationException` when dealing with awaiting thread interruptions:
+## 3. Replace type references
 
-```java
-// Before
-try {
-    VT.await(async);
-} catch (CancellationException e) {
-    if (e.getCause() instanceof InterruptedException) {
-        // Handle awaiting thread interruption
-    }
-}
+| Previous type | New type |
+| --- | --- |
+| `Async` | `Concur` |
+| `AsyncScope` | `ConcurScope` |
+| `AsyncRuntime` | `ConcurRuntime` |
+| `AsyncDecorator` | `ConcurDecorator` |
+| `AsyncOutcome` | `ConcurOutcome` |
+| `AsyncExecutionException` | `ConcurExecutionException` |
+| `AsyncInterruptedException` | `ConcurInterruptedException` |
+| `AsyncTimeoutException` | `ConcurTimeoutException` |
+| `JavaAsyncAutoConfiguration` | `ConcurAutoConfiguration` |
+| `JavaAsyncProperties` | `ConcurProperties` |
+| `LocaleAsyncTaskDecorator` | `LocaleConcurTaskDecorator` |
+| `MdcAsyncTaskDecorator` | `MdcConcurTaskDecorator` |
+| `RequestContextAsyncTaskDecorator` | `RequestContextConcurTaskDecorator` |
+| `SecurityAsyncTaskDecorator` | `SecurityConcurTaskDecorator` |
+| `AsyncBenchmark` | `ConcurBenchmark` |
+| `JavaAsyncExample` | `JavaConcurExample` |
 
-// After
-try {
-    async.await();
-} catch (AsyncInterruptedException e) {
-    // Handle awaiting thread interruption
-}
-```
-
----
-
-## 2. Await Timeouts and Async Cancellation
-
-### Old Behavior
-Awaiting a operation with a timeout (`VT.await(async, timeout)`) only stopped waiting (throwing `AsyncTimeoutException`) and left the child operation running.
-
-### New Behavior
-The default behavior remains the same (stopping waiting without cancelling). However, we have added a new helper `async.awaitAndCancel(timeout)` which explicitly cancels the operation if it times out.
-
-### Migration Action
-If you want the operation to be cancelled on timeout, migrate from:
+`AggregateException`, `ScopedOperation`, `VirtualThreadLauncher`, and
+`ExceptionSupport` retain their names in the new packages. Standard Java and
+Spring APIs retain their original names.
 
 ```java
-// Before
-try {
-    VT.await(async, timeout);
-} catch (AsyncTimeoutException e) {
-    async.cancel(true);
-    throw e;
-}
+import com.lemadane.concur.Concur;
 
-// After
-async.awaitAndCancel(timeout);
+Concur<Customer> customerTask = Concur.start(() -> customerService.findById(customerId));
+Customer customer = customerTask.await();
 ```
 
----
+All overloads and generic contracts remain available. Keep `await()`; do not
+replace it with `join()`. `Concur` continues to implement `Future`.
 
-## 3. Spring Boot Starter Dependency Version Control
+## 4. Replace Spring configuration prefixes and bean references
 
-### Old Behavior
-The Spring Boot Starter hardcoded Spring Boot version `3.3.5` as a transitive runtime dependency.
+Replace `java.async.*` with `java.concur.*`. The defaults are:
 
-### New Behavior
-The Spring Boot version is now marked as `compileOnly` inside the autoconfigure module and completely omitted from the starter module, allowing the consuming application's dependency management to control it.
+```properties
+java.concur.enabled=true
+java.concur.thread-name-prefix=java-concur-
+java.concur.propagate-request-context=false
+```
 
-### Migration Action
-Make sure your application specifies a compatible Spring Boot version (e.g. via parent POM or BOM plugins), as the library starter will no longer force `3.3.5`.
+These properties are optional. Task bodies always execute on virtual threads,
+including with custom executors. `spring.threads.virtual.enabled` is not required.
+`java.concur.enabled` controls bean auto-configuration, not the task thread type.
 
-## Completion and scope contracts
+The default worker prefix changes from `java-async-` to `java-concur-`. Update any
+thread-name filters. If referencing beans by name, replace `asyncRuntime` with
+`concurRuntime`, and `defaultAsyncTaskDecorator` with `defaultConcurTaskDecorator`.
+Custom bean types still take precedence via `@ConditionalOnMissingBean`.
 
-`await()` now waits for pre-publication completion listeners for failed and cancelled
-outcomes as well as successful ones. Use `get()` when only the future result is needed.
-Timed awaits bound both result and listener waiting; they can time out after the result
-is available. Callbacks registered after publication run immediately on their registering
-thread and are outside that await guarantee.
+MDC, locale, and security context propagation remain enabled when their supporting
+classes are available. Security contexts remain isolated per task. Request context
+propagation remains opt-in and should only be used when tasks finish within the
+originating request.
 
-Scoped instance awaits and scope combinator calls consume their reported outcomes. `close()` still joins
-unfinished runners but does not repeat those failures. A timeout or awaiting-thread
-interruption does not consume a operation's business failure.
+## 5. Update exception handlers
 
-`allSettled` now returns an immutable snapshot. Replace code relying on collection identity
-or mutating that result. Use `new ArrayList<>(result)` if a mutable copy is needed.
-For value-oriented batch processing, use `settledResults` and the `AsyncOutcome` records.
+Use `ConcurExecutionException`, `ConcurInterruptedException`, and
+`ConcurTimeoutException` in imports and catch clauses. Unchecked task failures
+still propagate directly. Awaiting-thread interruption still restores the caller's
+interrupt flag; interruption within a task does not set the awaiting thread's flag.
+`await(timeout)` only limits waiting; `awaitAndCancel(timeout)` also requests
+cooperative cancellation when the timeout expires.
 
-`isRunning()` is logical state; use `isExecuting()` when checking whether a cancelled
-operation is still physically executing. `runtime.scoped(...)` is the configured-runtime
-counterpart of `Async.scoped(...)`.
+## 6. Update custom runtimes and decorators
+
+Use `ConcurRuntime.builder()` and implement `ConcurDecorator`. The decorator's
+`decorate(Runnable)` contract, composition order, context cleanup, executor
+ownership, and runtime shutdown behavior are unchanged. Update fully qualified
+class names in reflection, configuration, and custom integrations.
+
+Gradle modules now use `java-concur`, `java-concur-spring-boot-autoconfigure`, and
+`java-concur-spring-boot-starter`. Example paths are `examples/java-concur-java` and
+`examples/java-concur-spring-boot`. Update scripts that refer to the old paths.
+
+## 7. Rebuild and test your application
+
+Remove old dependencies, rebuild, and run application tests on Java 21 or newer.
+Bytecode targets Java 21; Java 25 is recommended for development. No preview flags
+are required. Review cancellation, timeout, context propagation, and bean lookup
+paths in your application after migration.
+
+Scopes still join unfinished runners. Task cancellation remains cooperative.
+Combinators retain their input-ownership and cancellation rules; settled collections
+remain immutable. `await()` waits for pre-publication completion listeners, whereas
+`get()` waits only for the future result. Late listeners execute on their registering
+thread. These contracts are detailed in the [API reference](README.md#complete-api-summary-list).

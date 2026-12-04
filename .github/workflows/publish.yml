@@ -1,4 +1,4 @@
-name: Publish GitHub Packages
+name: Java Concur — Publish GitHub Packages
 
 on:
   workflow_dispatch:

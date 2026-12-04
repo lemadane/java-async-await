@@ -1,4 +1,4 @@
-# JDK 25 builds Java 21-compatible bytecode and runs the full verification suite.
+# Java Concur: JDK 25 builds Java 21-compatible bytecode and runs the full verification suite.
 jdk:
   - openjdk17
 before_install:

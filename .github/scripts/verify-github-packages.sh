@@ -14,25 +14,25 @@ repositories {
     exclusiveContent {
         forRepository {
             maven {
-                url = uri('https://maven.pkg.github.com/lemadane/java-async-await')
+                url = uri('https://maven.pkg.github.com/lemadane/java-concur')
                 credentials {
                     username = System.getenv('GITHUB_ACTOR')
                     password = System.getenv('GITHUB_TOKEN')
                 }
             }
         }
-        filter { includeGroup('com.lemadane.async') }
+        filter { includeGroup('com.lemadane.concur') }
     }
 }
 dependencies {
-    implementation "com.lemadane.async:java-async-await-library-spring-boot-starter:${System.getenv('LIBRARY_VERSION')}"
+    implementation "com.lemadane.concur:java-concur-spring-boot-starter:${System.getenv('LIBRARY_VERSION')}"
     implementation 'org.springframework.boot:spring-boot-starter:3.4.3'
 }
 application { mainClass = 'PublishedLibrarySmoke' }
 GRADLE
 cat > "$CONSUMER_DIR/src/main/java/PublishedLibrarySmoke.java" <<'JAVA'
-import com.lemadane.async.await.Async;
-import com.lemadane.async.await.AsyncRuntime;
+import com.lemadane.concur.Concur;
+import com.lemadane.concur.ConcurRuntime;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -42,14 +42,14 @@ import org.springframework.context.annotation.Configuration;
 @EnableAutoConfiguration
 public class PublishedLibrarySmoke {
     public static void main(String[] args) {
-        if (!"published".equals(Async.start(() -> "published").await())) {
+        if (!"published".equals(Concur.start(() -> "published").await())) {
             throw new AssertionError("Core API failed");
         }
         try (var context = new SpringApplicationBuilder(PublishedLibrarySmoke.class)
                 .web(WebApplicationType.NONE).run()) {
-            AsyncRuntime runtime = context.getBean(AsyncRuntime.class);
+            ConcurRuntime runtime = context.getBean(ConcurRuntime.class);
             String name = runtime.start(() -> Thread.currentThread().getName()).await();
-            if (!name.startsWith("java-async-")) throw new AssertionError(name);
+            if (!name.startsWith("java-concur-")) throw new AssertionError(name);
         }
         System.out.println("PUBLISHED_LIBRARY_SMOKE_OK");
     }

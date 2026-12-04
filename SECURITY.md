@@ -1,11 +1,12 @@
-# Security Policy
+# Java Concur Security Policy
 
 ## Supported Versions
 
-Only the latest release version is actively supported with security updates.
+The 0.3.x Java Concur line is the development target for security fixes. Until 0.3.0 is published, 0.1.x remains the supported published release.
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 0.3.x   | Development target |
 | 0.1.x   | :white_check_mark: |
 | < 0.1.0 | :x:                |
 

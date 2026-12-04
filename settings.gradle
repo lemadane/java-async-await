@@ -1,9 +1,9 @@
-rootProject.name = 'java-async-await-library'
+rootProject.name = 'java-concur'
 
-include 'java-async-await-library-spring-boot-autoconfigure'
-include 'java-async-await-library-spring-boot-starter'
-include 'examples:java-async-await-library-java'
-project(':examples:java-async-await-library-java').projectDir = new File(settingsDir, 'examples/java-async-await-library-java')
-include 'examples:java-async-await-library-spring-boot'
-project(':examples:java-async-await-library-spring-boot').projectDir = new File(settingsDir, 'examples/java-async-await-library-spring-boot')
+include 'java-concur-spring-boot-autoconfigure'
+include 'java-concur-spring-boot-starter'
+include 'examples:java-concur-java'
+project(':examples:java-concur-java').projectDir = new File(settingsDir, 'examples/java-concur-java')
+include 'examples:java-concur-spring-boot'
+project(':examples:java-concur-spring-boot').projectDir = new File(settingsDir, 'examples/java-concur-spring-boot')
 include 'benchmarks'

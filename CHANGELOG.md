@@ -5,32 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 ### Changed
-- `allSettled` returns an immutable snapshot of async handles instead of the caller's collection.
+- Rebranded as **Java Concur — Modern Concurrency, Simplified.**
+- Breaking naming migration from 0.1.0: `Async*` types become `Concur*`, packages move to `com.lemadane.concur`, and modules use `java-concur` names. No legacy wrappers are provided.
+- Spring configuration moves from `java.async.*` to `java.concur.*`; the default thread prefix is `java-concur-`.
+- Maven Central keeps `io.github.lemadane`; local/GitHub Packages use `com.lemadane.concur`. Repository metadata targets the planned `lemadane/java-concur` rename.
+- Existing task execution, Future compatibility, lifecycle, cancellation, timeout, and context propagation contracts are preserved by the rename.
+- `allSettled` returns an immutable snapshot of task handles instead of the caller's collection.
 - Documented callback execution threads, combinator cancellation ownership, and uncaught-handler limitations.
-- **API Naming**: Standardized the public types as `Async`, `AsyncScope`, `AsyncDecorator`, and `AsyncExecutionException`.
+- **API Naming**: Standardized the public types as `Concur`, `ConcurScope`, `ConcurDecorator`, and `ConcurExecutionException`.
 - **Security**: the Spring Security context decorator now gives each operation its own `SecurityContext` copy instead of sharing one mutable instance across concurrent operations.
-- **Security**: Request attribute propagation is now opt-in via `java.async.propagate-request-context=true` (was on by default), because operations that outlive the HTTP request may access recycled request objects.
+- **Security**: Request attribute propagation is now opt-in via `java.concur.propagate-request-context=true` (was on by default), because operations that outlive the HTTP request may access recycled request objects.
 - The default uncaught exception handler and completion-listener failures are now logged via `System.Logger` instead of being silently swallowed.
 
 ### Added
-- `AsyncRuntime.scoped(...)` uses the configured runtime for automatic scope cleanup.
-- `Async.isExecuting()` distinguishes physical execution from logical cancellation.
-- `AsyncOutcome` and `settledResults(...)` provide immutable terminal outcome snapshots on all facades.
+- `ConcurRuntime.scoped(...)` uses the configured runtime for automatic scope cleanup.
+- `Concur.isExecuting()` distinguishes physical execution from logical cancellation.
+- `ConcurOutcome` and `settledResults(...)` provide immutable terminal outcome snapshots on all facades.
 - A named `Runnable` overload for the runtime’s deferred creation factory.
 
 ### Fixed
 - Timed awaits apply one deadline to result and completion-listener waits; awaiters no longer dispatch callbacks.
 - Untimed awaits wait for pre-publication listeners consistently for success, failure, and cancellation.
 - Scopes retain unfinished runners without rethrowing failures already consumed through their await/combinator APIs.
-- Combinators accept `Collection<? extends Async<? extends T>>`, including ordinary typed async lists.
+- Combinators accept `Collection<? extends Concur<? extends T>>`, including ordinary typed task lists.
 - `all`/`any`/`race`/`allSettled` now cancel all participating operations when the awaiting thread is interrupted, instead of orphaning them.
-- `Async.start()` no longer leaves the operation stuck in `RUNNING` when submission fails; the operation transitions to `FAILED` and awaiters unblock.
-- `Async.start()` no longer holds the state lock while submitting to the executor.
-- `AsyncScope.close()` now joins the physical runner threads of cancelled children, and concurrent `close()` callers wait for the first close to complete.
-- `AsyncRuntime.close()` cancels in-flight operations (including executor-queued operations discarded by `shutdownNow()`), so their awaiters unblock.
+- `Concur.start()` no longer leaves the operation stuck in `RUNNING` when submission fails; the operation transitions to `FAILED` and awaiters unblock.
+- `Concur.start()` no longer holds the state lock while submitting to the executor.
+- `ConcurScope.close()` now joins the physical runner threads of cancelled children, and concurrent `close()` callers wait for the first close to complete.
+- `ConcurRuntime.close()` cancels in-flight operations (including executor-queued operations discarded by `shutdownNow()`), so their awaiters unblock.
 - `await()` now returns only after registered `onComplete` listeners have run.
 - `lifecycleState()`/`state()` no longer transiently contradict the underlying future's terminal state.
 - Combinators validate null collections and null elements consistently.

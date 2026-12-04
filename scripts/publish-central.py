@@ -29,13 +29,13 @@ def main():
     version = properties(root / 'gradle.properties')['version']
     if 'SNAPSHOT' in version:
         parser.error('Central release requires a non-SNAPSHOT version')
-    name = f'lemadane-java-async-await-{version}'
-    modules = ['java-async-await-library', 'java-async-await-library-spring-boot-autoconfigure',
-               'java-async-await-library-spring-boot-starter']
+    name = f'lemadane-java-concur-{version}'
+    modules = ['java-concur', 'java-concur-spring-boot-autoconfigure',
+               'java-concur-spring-boot-starter']
     output = root / 'build' / 'central'
     output.mkdir(parents=True, exist_ok=True)
     bundle = output / f'{name}.zip'
-    with tempfile.TemporaryDirectory(prefix='async-central-') as staging:
+    with tempfile.TemporaryDirectory(prefix='concur-central-') as staging:
         subprocess.run([str(root / 'gradlew'), '--no-daemon', '--no-configuration-cache',
                         '-PcentralRelease', '-PjavaToolchainVersion=25',
                         f'-Dmaven.repo.local={staging}', 'publishToMavenLocal'], cwd=root, check=True)
