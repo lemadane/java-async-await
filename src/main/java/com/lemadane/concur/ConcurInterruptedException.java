@@ -3,7 +3,8 @@ package com.lemadane.concur;
 /**
  * Exception thrown when the thread awaiting a task is interrupted.
  */
-public final class ConcurInterruptedException extends RuntimeException {
+public final class ConcurInterruptedException
+  extends RuntimeException {
     static final long serialVersionUID = 1L;
 
     /**
@@ -12,7 +13,11 @@ public final class ConcurInterruptedException extends RuntimeException {
      * @param message the detail message
      * @param cause the underlying InterruptedException
      */
-    public ConcurInterruptedException(String message, InterruptedException cause) {
-        super(message, cause);
+    public ConcurInterruptedException(
+      String message,
+      InterruptedException cause) {
+        super(
+          message,
+          cause);
     }
 }

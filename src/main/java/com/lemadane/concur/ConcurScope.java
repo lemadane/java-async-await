@@ -15,7 +15,8 @@ import java.util.concurrent.locks.ReentrantLock;
  *
  * <p>Ensures thread-safe registration and idempotent cleanup of tasks.
  */
-public final class ConcurScope implements AutoCloseable {
+public final class ConcurScope
+  implements AutoCloseable {
 
     enum ScopeState {
         OPEN,
@@ -23,17 +24,22 @@ public final class ConcurScope implements AutoCloseable {
         CLOSED
     }
 
-    static final java.util.concurrent.atomic.AtomicLong scopeSequence = new java.util.concurrent.atomic.AtomicLong(0);
+    static final java.util.concurrent.atomic.AtomicLong scopeSequence =
+      new java.util.concurrent.atomic.AtomicLong(0);
     final long id = scopeSequence.incrementAndGet();
     final ConcurRuntime runtime;
     final Set<Concur<?>> tasks = ConcurrentHashMap.newKeySet();
-    final Set<Concur<?>> observedTasks = ConcurrentHashMap.newKeySet();
+    final Set<Concur<?>> observedTasks =
+      ConcurrentHashMap.newKeySet();
     final ReentrantLock lock = new ReentrantLock();
-    final java.util.concurrent.CountDownLatch closeLatch = new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.CountDownLatch closeLatch =
+      new java.util.concurrent.CountDownLatch(1);
     ScopeState state = ScopeState.OPEN;
 
     ConcurScope(ConcurRuntime runtime) {
-        this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.runtime = Objects.requireNonNull(
+          runtime,
+          "runtime");
     }
 
     /**
@@ -45,7 +51,9 @@ public final class ConcurScope implements AutoCloseable {
      * @throws IllegalStateException if scope is closed or closing
      */
     public <T> Concur<T> start(Callable<? extends T> operation) {
-        return start(null, operation);
+        return start(
+          null,
+          operation);
     }
 
     /**
@@ -57,15 +65,22 @@ public final class ConcurScope implements AutoCloseable {
      * @return the created Concur
      * @throws IllegalStateException if scope is closed or closing
      */
-    public <T> Concur<T> start(String taskName, Callable<? extends T> operation) {
-        Objects.requireNonNull(operation, "operation");
+    public <T> Concur<T> start(
+      String taskName,
+      Callable<? extends T> operation) {
+        Objects.requireNonNull(
+          operation,
+          "operation");
         Concur<T> task;
         lock.lock();
         try {
             if (state != ScopeState.OPEN) {
-                throw new IllegalStateException("ConcurScope is not open (state: " + state + ")");
+                throw new IllegalStateException(
+                  "ConcurScope is not open (state: " + state + ")");
             }
-            task = runtime.createUnstartedTask(taskName, operation);
+            task = runtime.createUnstartedTask(
+              taskName,
+              operation);
             task.setOwnerScopeId(this.id);
             task.ownerScope = this;
             tasks.add(task);
@@ -95,7 +110,9 @@ public final class ConcurScope implements AutoCloseable {
      * @throws IllegalStateException if scope is closed or closing
      */
     public Concur<Void> start(Runnable operation) {
-        return start(null, operation);
+        return start(
+          null,
+          operation);
     }
 
     /**
@@ -106,15 +123,23 @@ public final class ConcurScope implements AutoCloseable {
      * @return the created Concur
      * @throws IllegalStateException if scope is closed or closing
      */
-    public Concur<Void> start(String taskName, Runnable operation) {
-        Objects.requireNonNull(operation, "operation");
-        return start(taskName, () -> {
-            operation.run();
-            return null;
-        });
+    public Concur<Void> start(
+      String taskName,
+      Runnable operation) {
+        Objects.requireNonNull(
+          operation,
+          "operation");
+        return start(
+          taskName,
+          () -> {
+              operation.run();
+              return null;
+          });
     }
 
-    <T> T observeAwait(Concur<T> task, java.util.function.Supplier<T> awaiter) {
+    <T> T observeAwait(
+      Concur<T> task,
+      java.util.function.Supplier<T> awaiter) {
         try {
             T result = awaiter.get();
             observedTasks.add(task);
@@ -205,7 +230,8 @@ public final class ConcurScope implements AutoCloseable {
             try {
                 closeLatch.await();
             } catch (InterruptedException e) {
-                throw com.lemadane.concur.internal.ExceptionSupport.handleInterrupted(e);
+                throw com.lemadane.concur.internal.ExceptionSupport.handleInterrupted(
+                  e);
             }
             return;
         }
@@ -276,7 +302,8 @@ public final class ConcurScope implements AutoCloseable {
         }
 
         if (interrupted) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+              .interrupt();
         }
 
         if (primaryException != null) {
@@ -286,7 +313,9 @@ public final class ConcurScope implements AutoCloseable {
             if (primaryException instanceof Error error) {
                 throw error;
             }
-            throw new ConcurExecutionException("Error closing task scope", primaryException);
+            throw new ConcurExecutionException(
+              "Error closing task scope",
+              primaryException);
         }
     }
 
@@ -302,7 +331,8 @@ public final class ConcurScope implements AutoCloseable {
      * @return the list of results in the same order as the inputs
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> List<T> all(Collection<? extends Concur<? extends T>> inputTasks) {
+    public <T> List<T> all(
+      Collection<? extends Concur<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.all(inputTasks);
@@ -323,7 +353,8 @@ public final class ConcurScope implements AutoCloseable {
      * @return the first successful result
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> T any(Collection<? extends Concur<? extends T>> inputTasks) {
+    public <T> T any(
+      Collection<? extends Concur<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.any(inputTasks);
@@ -344,7 +375,8 @@ public final class ConcurScope implements AutoCloseable {
      * @return the result of the first completed task
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> T race(Collection<? extends Concur<? extends T>> inputTasks) {
+    public <T> T race(
+      Collection<? extends Concur<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.race(inputTasks);
@@ -362,7 +394,8 @@ public final class ConcurScope implements AutoCloseable {
      * @return an immutable snapshot of settled task handles
      * @throws IllegalArgumentException if any task was not created by this scope
      */
-    public <T> Collection<Concur<? extends T>> allSettled(Collection<? extends Concur<? extends T>> inputTasks) {
+    public <T> Collection<Concur<? extends T>> allSettled(
+      Collection<? extends Concur<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.allSettled(inputTasks);
@@ -377,7 +410,8 @@ public final class ConcurScope implements AutoCloseable {
      * @param inputTasks tasks owned by this scope
      * @return outcomes in input iteration order
      */
-    public <T> List<ConcurOutcome<T>> settledResults(Collection<? extends Concur<? extends T>> inputTasks) {
+    public <T> List<ConcurOutcome<T>> settledResults(
+      Collection<? extends Concur<? extends T>> inputTasks) {
         verifyScopeOwnership(inputTasks);
         try {
             return runtime.settledResults(inputTasks);
@@ -386,7 +420,8 @@ public final class ConcurScope implements AutoCloseable {
         }
     }
 
-    void verifyScopeOwnership(Collection<? extends Concur<?>> inputTasks) {
+    void verifyScopeOwnership(
+      Collection<? extends Concur<?>> inputTasks) {
         if (inputTasks == null) {
             return;
         }
@@ -395,7 +430,8 @@ public final class ConcurScope implements AutoCloseable {
         }
     }
 
-    void cleanSettledTasks(Collection<? extends Concur<?>> inputTasks) {
+    void cleanSettledTasks(
+      Collection<? extends Concur<?>> inputTasks) {
         if (inputTasks == null) {
             return;
         }
@@ -412,9 +448,12 @@ public final class ConcurScope implements AutoCloseable {
     }
 
     void validateTaskOwner(Concur<?> task) {
-        Objects.requireNonNull(task, "task");
+        Objects.requireNonNull(
+          task,
+          "task");
         if (task.ownerScopeId() != this.id) {
-            throw new IllegalArgumentException("Concur was not created by this scope: " + task.name());
+            throw new IllegalArgumentException(
+              "Concur was not created by this scope: " + task.name());
         }
     }
 }

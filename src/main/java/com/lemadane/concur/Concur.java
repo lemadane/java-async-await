@@ -17,10 +17,13 @@ import com.lemadane.concur.internal.ExceptionSupport;
  *
  * @param <T> the result type
  */
-public final class Concur<T> implements Future<T> {
+public final class Concur<T>
+  implements Future<T> {
 
     private static final class DefaultRuntime {
-        private static final ConcurRuntime INSTANCE = ConcurRuntime.builder().build();
+        private static final ConcurRuntime INSTANCE =
+          ConcurRuntime.builder()
+          .build();
     }
 
     /**
@@ -30,7 +33,8 @@ public final class Concur<T> implements Future<T> {
      * @param operation the operation to execute
      * @return a Concur representing the running operation
      */
-    public static <T> Concur<T> start(Callable<? extends T> operation) {
+    public static <T> Concur<T> start(
+      Callable<? extends T> operation) {
         return DefaultRuntime.INSTANCE.start(operation);
     }
 
@@ -42,8 +46,12 @@ public final class Concur<T> implements Future<T> {
      * @param operation the operation to execute
      * @return a Concur representing the running operation
      */
-    public static <T> Concur<T> start(String taskName, Callable<? extends T> operation) {
-        return DefaultRuntime.INSTANCE.start(taskName, operation);
+    public static <T> Concur<T> start(
+      String taskName,
+      Callable<? extends T> operation) {
+        return DefaultRuntime.INSTANCE.start(
+          taskName,
+          operation);
     }
 
     /**
@@ -63,8 +71,12 @@ public final class Concur<T> implements Future<T> {
      * @param operation the operation to execute
      * @return a Concur representing the running operation
      */
-    public static Concur<Void> start(String taskName, Runnable operation) {
-        return DefaultRuntime.INSTANCE.start(taskName, operation);
+    public static Concur<Void> start(
+      String taskName,
+      Runnable operation) {
+        return DefaultRuntime.INSTANCE.start(
+          taskName,
+          operation);
     }
 
     /**
@@ -98,7 +110,8 @@ public final class Concur<T> implements Future<T> {
      * @param tasks the tasks collection
      * @return the list of results in the same order as the inputs
      */
-    public static <T> java.util.List<T> all(java.util.Collection<? extends Concur<? extends T>> tasks) {
+    public static <T> java.util.List<T> all(
+      java.util.Collection<? extends Concur<? extends T>> tasks) {
         return DefaultRuntime.INSTANCE.all(tasks);
     }
 
@@ -113,7 +126,8 @@ public final class Concur<T> implements Future<T> {
      * @param tasks the tasks collection
      * @return the first successful result
      */
-    public static <T> T any(java.util.Collection<? extends Concur<? extends T>> tasks) {
+    public static <T> T any(
+      java.util.Collection<? extends Concur<? extends T>> tasks) {
         return DefaultRuntime.INSTANCE.any(tasks);
     }
 
@@ -128,7 +142,8 @@ public final class Concur<T> implements Future<T> {
      * @param tasks the tasks collection
      * @return the result of the first completed task
      */
-    public static <T> T race(java.util.Collection<? extends Concur<? extends T>> tasks) {
+    public static <T> T race(
+      java.util.Collection<? extends Concur<? extends T>> tasks) {
         return DefaultRuntime.INSTANCE.race(tasks);
     }
 
@@ -140,7 +155,8 @@ public final class Concur<T> implements Future<T> {
      * @param tasks the tasks collection
      * @return an immutable snapshot of settled task handles
      */
-    public static <T> java.util.Collection<Concur<? extends T>> allSettled(java.util.Collection<? extends Concur<? extends T>> tasks) {
+    public static <T> java.util.Collection<Concur<? extends T>> allSettled(
+      java.util.Collection<? extends Concur<? extends T>> tasks) {
         return DefaultRuntime.INSTANCE.allSettled(tasks);
     }
     /**
@@ -150,12 +166,12 @@ public final class Concur<T> implements Future<T> {
      * @return outcomes in input iteration order
      */
     public static <T> java.util.List<ConcurOutcome<T>> settledResults(
-            java.util.Collection<? extends Concur<? extends T>> tasks) {
+      java.util.Collection<? extends Concur<? extends T>> tasks) {
         return DefaultRuntime.INSTANCE.settledResults(tasks);
     }
 
-
-    static final System.Logger LOGGER = System.getLogger(Concur.class.getName());
+    static final System.Logger LOGGER = System.getLogger(
+      Concur.class.getName());
 
     /**
      * Internal lifecycle states of a task.
@@ -178,11 +194,16 @@ public final class Concur<T> implements Future<T> {
     volatile Thread executingThread;
     final Runnable startAction;
 
-    final java.util.concurrent.CopyOnWriteArrayList<Runnable> completionListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
-    final java.util.concurrent.locks.ReentrantLock stateLock = new java.util.concurrent.locks.ReentrantLock();
-    final java.util.concurrent.atomic.AtomicBoolean completionPublished = new java.util.concurrent.atomic.AtomicBoolean(false);
-    final java.util.concurrent.CountDownLatch listenerDispatchDone = new java.util.concurrent.CountDownLatch(1);
-    final java.util.concurrent.CountDownLatch runnerTerminated = new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.CopyOnWriteArrayList<Runnable> completionListeners =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+    final java.util.concurrent.locks.ReentrantLock stateLock =
+      new java.util.concurrent.locks.ReentrantLock();
+    final java.util.concurrent.atomic.AtomicBoolean completionPublished =
+      new java.util.concurrent.atomic.AtomicBoolean(false);
+    final java.util.concurrent.CountDownLatch listenerDispatchDone =
+      new java.util.concurrent.CountDownLatch(1);
+    final java.util.concurrent.CountDownLatch runnerTerminated =
+      new java.util.concurrent.CountDownLatch(1);
     volatile boolean runnerStarted = false;
     volatile Thread listenerDispatchThread;
     volatile State state = State.CREATED;
@@ -197,10 +218,19 @@ public final class Concur<T> implements Future<T> {
         return ownerScopeId;
     }
 
-    Concur(String name, Callable<T> callable, java.util.function.Function<Concur<T>, Runnable> startActionFactory) {
-        this.name = name != null && !name.isBlank() ? name : "anonymous";
-        this.futureTask = new ManagedFutureTask<>(callable, this);
-        this.startAction = Objects.requireNonNull(startActionFactory.apply(this), "startAction");
+    Concur(
+      String name,
+      Callable<T> callable,
+      java.util.function.Function<Concur<T>, Runnable> startActionFactory) {
+        this.name = name != null && !name.isBlank()
+          ? name
+          : "anonymous";
+        this.futureTask = new ManagedFutureTask<>(
+          callable,
+          this);
+        this.startAction = Objects.requireNonNull(
+          startActionFactory.apply(this),
+          "startAction");
     }
 
     void setExecutingThread(Thread thread) {
@@ -225,8 +255,10 @@ public final class Concur<T> implements Future<T> {
             try {
                 listener.run();
             } catch (Throwable t) {
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "Exception thrown by completion listener of task '" + name + "'", t);
+                LOGGER.log(
+                  System.Logger.Level.WARNING,
+                  "Exception thrown by completion listener of task '" + name + "'",
+                  t);
             }
         }
     }
@@ -242,7 +274,9 @@ public final class Concur<T> implements Future<T> {
      * @param listener the listener callback
      */
     public void onComplete(Runnable listener) {
-        Objects.requireNonNull(listener, "listener");
+        Objects.requireNonNull(
+          listener,
+          "listener");
         if (futureTask.isDone() && !completionPublished.get()) {
             completeFromFuture(futureTask);
         }
@@ -262,8 +296,10 @@ public final class Concur<T> implements Future<T> {
             try {
                 listener.run();
             } catch (Throwable t) {
-                LOGGER.log(System.Logger.Level.WARNING,
-                        "Exception thrown by completion listener of task '" + name + "'", t);
+                LOGGER.log(
+                  System.Logger.Level.WARNING,
+                  "Exception thrown by completion listener of task '" + name + "'",
+                  t);
             }
         }
     }
@@ -389,12 +425,18 @@ public final class Concur<T> implements Future<T> {
         }
     }
 
-    void awaitListenerDispatch(long nanos) throws InterruptedException, TimeoutException {
+    void awaitListenerDispatch(long nanos)
+      throws InterruptedException, TimeoutException {
         if (listenerDispatchThread == Thread.currentThread()) {
             return;
         }
-        if (!listenerDispatchDone.await(Math.max(0L, nanos), TimeUnit.NANOSECONDS)) {
-            throw new TimeoutException("Completion listeners did not finish");
+        if (!listenerDispatchDone.await(
+          Math.max(
+            0L,
+            nanos),
+          TimeUnit.NANOSECONDS)) {
+            throw new TimeoutException(
+              "Completion listeners did not finish");
         }
     }
 
@@ -477,7 +519,11 @@ public final class Concur<T> implements Future<T> {
      */
     public T await() {
         ConcurScope owner = ownerScope;
-        return owner == null ? awaitOutcome() : owner.observeAwait(this, this::awaitOutcome);
+        return owner == null
+          ? awaitOutcome()
+          : owner.observeAwait(
+            this,
+            this::awaitOutcome);
     }
 
     T awaitOutcome() {
@@ -518,8 +564,11 @@ public final class Concur<T> implements Future<T> {
      */
     public T await(Duration timeout) {
         ConcurScope owner = ownerScope;
-        return owner == null ? awaitOutcome(timeout)
-                : owner.observeAwait(this, () -> awaitOutcome(timeout));
+        return owner == null
+          ? awaitOutcome(timeout)
+          : owner.observeAwait(
+            this,
+            () -> awaitOutcome(timeout));
     }
 
     T awaitOutcome(Duration timeout) {
@@ -530,18 +579,26 @@ public final class Concur<T> implements Future<T> {
         CancellationException cancellation = null;
         try {
             try {
-                result = futureTask.get(nanos, TimeUnit.NANOSECONDS);
+                result = futureTask.get(
+                  nanos,
+                  TimeUnit.NANOSECONDS);
             } catch (ExecutionException e) {
                 failure = e;
             } catch (CancellationException e) {
                 cancellation = e;
             }
             long elapsed = System.nanoTime() - started;
-            awaitListenerDispatch(nanos - Math.max(0L, elapsed));
+            awaitListenerDispatch(
+              nanos - Math.max(
+                0L,
+                elapsed));
         } catch (InterruptedException e) {
             throw ExceptionSupport.handleInterrupted(e);
         } catch (TimeoutException e) {
-            throw new ConcurTimeoutException(name, timeout, e);
+            throw new ConcurTimeoutException(
+              name,
+              timeout,
+              e);
         }
         if (failure != null) {
             throw ExceptionSupport.unwrapAndRethrow(failure);
@@ -570,9 +627,12 @@ public final class Concur<T> implements Future<T> {
     }
 
     static long toNanosSafe(Duration duration) {
-        Objects.requireNonNull(duration, "timeout duration");
+        Objects.requireNonNull(
+          duration,
+          "timeout duration");
         if (duration.isNegative()) {
-            throw new IllegalArgumentException("Timeout duration must not be negative: " + duration);
+            throw new IllegalArgumentException(
+              "Timeout duration must not be negative: " + duration);
         }
         if (duration.isZero()) {
             return 0L;
@@ -617,13 +677,19 @@ public final class Concur<T> implements Future<T> {
     }
 
     @Override
-    public T get() throws InterruptedException, ExecutionException {
+    public T get()
+      throws InterruptedException, ExecutionException {
         return futureTask.get();
     }
 
     @Override
-    public T get(long timeout, TimeUnit unit) throws InterruptedException, ExecutionException, TimeoutException {
-        return futureTask.get(timeout, unit);
+    public T get(
+      long timeout,
+      TimeUnit unit)
+      throws InterruptedException, ExecutionException, TimeoutException {
+        return futureTask.get(
+          timeout,
+          unit);
     }
 
     /**
@@ -673,10 +739,13 @@ public final class Concur<T> implements Future<T> {
         return thread != null && thread.isVirtual();
     }
 
-    static final class ManagedFutureTask<T> extends FutureTask<T> {
+    static final class ManagedFutureTask<T>
+      extends FutureTask<T> {
         final Concur<T> owner;
 
-        ManagedFutureTask(Callable<T> callable, Concur<T> owner) {
+        ManagedFutureTask(
+          Callable<T> callable,
+          Concur<T> owner) {
             super(callable);
             this.owner = owner;
         }

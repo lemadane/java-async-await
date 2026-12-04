@@ -15,5 +15,6 @@ public interface ScopedOperation<T> {
      * @return the result of the operation
      * @throws Exception if unable to compute a result
      */
-    T run(ConcurScope scope) throws Exception;
+    T run(ConcurScope scope)
+      throws Exception;
 }

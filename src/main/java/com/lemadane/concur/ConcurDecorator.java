@@ -24,8 +24,11 @@ public interface ConcurDecorator {
      * @return the composed decorator
      */
     default ConcurDecorator andThen(ConcurDecorator after) {
-        java.util.Objects.requireNonNull(after, "after");
-        return operation -> this.decorate(after.decorate(operation));
+        java.util.Objects.requireNonNull(
+          after,
+          "after");
+        return operation -> this.decorate(
+          after.decorate(operation));
     }
 
     /**

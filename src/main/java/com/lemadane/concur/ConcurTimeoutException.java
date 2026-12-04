@@ -7,7 +7,8 @@ import java.util.concurrent.TimeoutException;
 /**
  * Exception thrown when an await operation times out before task completion.
  */
-public final class ConcurTimeoutException extends RuntimeException {
+public final class ConcurTimeoutException
+  extends RuntimeException {
     static final long serialVersionUID = 1L;
 
     final String taskName;
@@ -20,10 +21,19 @@ public final class ConcurTimeoutException extends RuntimeException {
      * @param timeout the requested timeout duration
      * @param cause the underlying TimeoutException
      */
-    public ConcurTimeoutException(String taskName, Duration timeout, TimeoutException cause) {
-        super("Concur '" + (taskName != null ? taskName : "anonymous") + "' timed out after " + timeout, cause);
-        this.taskName = taskName != null ? taskName : "anonymous";
-        this.timeout = Objects.requireNonNull(timeout, "timeout");
+    public ConcurTimeoutException(
+      String taskName,
+      Duration timeout,
+      TimeoutException cause) {
+        super(
+          "Concur '" + (taskName != null ? taskName : "anonymous") + "' timed out after " + timeout,
+          cause);
+        this.taskName = taskName != null
+          ? taskName
+          : "anonymous";
+        this.timeout = Objects.requireNonNull(
+          timeout,
+          "timeout");
     }
 
     /**

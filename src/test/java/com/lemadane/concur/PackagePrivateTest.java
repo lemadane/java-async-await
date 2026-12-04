@@ -3,13 +3,6 @@ package com.lemadane.concur;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-import com.lemadane.concur.Concur;
-import com.lemadane.concur.ConcurDecorator;
-import com.lemadane.concur.ConcurExecutionException;
-import com.lemadane.concur.ConcurInterruptedException;
-import com.lemadane.concur.ConcurRuntime;
-import com.lemadane.concur.ConcurScope;
-
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;

@@ -16,9 +16,11 @@ import com.lemadane.concur.internal.VirtualThreadLauncher;
  *
  * <p>Implements {@link AutoCloseable} to clean up resources if owning a caller-provided executor.
  */
-public final class ConcurRuntime implements AutoCloseable {
+public final class ConcurRuntime
+  implements AutoCloseable {
 
-    static final System.Logger LOGGER = System.getLogger(ConcurRuntime.class.getName());
+    static final System.Logger LOGGER = System.getLogger(
+      ConcurRuntime.class.getName());
 
     final String threadNamePrefix;
     final ConcurDecorator taskDecorator;
@@ -26,14 +28,18 @@ public final class ConcurRuntime implements AutoCloseable {
     final VirtualThreadLauncher launcher;
     final ExecutorService executorService;
     final boolean ownsExecutor;
-    final java.util.Set<Concur<?>> liveTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    final java.util.Set<Concur<?>> liveTasks =
+      java.util.concurrent.ConcurrentHashMap.newKeySet();
     volatile boolean shutdown = false;
 
     ConcurRuntime(Builder builder) {
         this.threadNamePrefix = builder.threadNamePrefix;
         this.taskDecorator = builder.taskDecorator;
-        this.uncaughtExceptionHandler = builder.uncaughtExceptionHandler;
-        this.launcher = new VirtualThreadLauncher(this.threadNamePrefix, this.uncaughtExceptionHandler);
+        this.uncaughtExceptionHandler =
+          builder.uncaughtExceptionHandler;
+        this.launcher = new VirtualThreadLauncher(
+          this.threadNamePrefix,
+          this.uncaughtExceptionHandler);
         this.executorService = builder.executorService;
         this.ownsExecutor = builder.ownsExecutor;
     }
@@ -56,7 +62,9 @@ public final class ConcurRuntime implements AutoCloseable {
      * @throws IllegalStateException if the runtime is shut down
      */
     public <T> Concur<T> start(Callable<? extends T> operation) {
-        return start(null, operation);
+        return start(
+          null,
+          operation);
     }
 
     /**
@@ -68,8 +76,12 @@ public final class ConcurRuntime implements AutoCloseable {
      * @return a Concur representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> Concur<T> start(String taskName, Callable<? extends T> operation) {
-        Concur<T> task = createUnstartedTask(taskName, operation);
+    public <T> Concur<T> start(
+      String taskName,
+      Callable<? extends T> operation) {
+        Concur<T> task = createUnstartedTask(
+          taskName,
+          operation);
         task.start();
         return task;
     }
@@ -83,11 +95,16 @@ public final class ConcurRuntime implements AutoCloseable {
      * @return an unstarted Concur representing the operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public <T> Concur<T> createUnstartedTask(String taskName, Callable<? extends T> operation) {
+    public <T> Concur<T> createUnstartedTask(
+      String taskName,
+      Callable<? extends T> operation) {
         ensureNotShutdown();
-        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(
+          operation,
+          "operation");
 
-        final class OperationRunner implements Runnable {
+        final class OperationRunner
+          implements Runnable {
             T value;
             Throwable exception;
 
@@ -103,7 +120,9 @@ public final class ConcurRuntime implements AutoCloseable {
 
         OperationRunner runner = new OperationRunner();
         Runnable decoratedRunnable = taskDecorator.decorate(runner);
-        Objects.requireNonNull(decoratedRunnable, "ConcurDecorator returned a null Runnable");
+        Objects.requireNonNull(
+          decoratedRunnable,
+          "ConcurDecorator returned a null Runnable");
 
         Callable<T> callable = () -> {
             Throwable setupOrCleanupException = null;
@@ -131,28 +150,41 @@ public final class ConcurRuntime implements AutoCloseable {
         if (executorService != null) {
             java.util.function.Function<Concur<T>, Runnable> startActionFactory = (t) -> () -> {
                 registerTask(t);
-                executorService.execute(() -> runOnVirtualThread(t));
+                executorService.execute(
+                  () -> runOnVirtualThread(t));
             };
-            task = new Concur<>(taskName, callable, startActionFactory);
+            task = new Concur<>(
+              taskName,
+              callable,
+              startActionFactory);
         } else {
             java.util.function.Function<Concur<T>, Runnable> startActionFactory = (t) -> {
-                Thread thread = launcher.createUnstarted(taskName, t.futureTask());
+                Thread thread = launcher.createUnstarted(
+                  taskName,
+                  t.futureTask());
                 t.setExecutingThread(thread);
                 return () -> {
                     registerTask(t);
                     thread.start();
                 };
             };
-            task = new Concur<>(taskName, callable, startActionFactory);
+            task = new Concur<>(
+              taskName,
+              callable,
+              startActionFactory);
         }
-        task.onComplete(() -> liveTasks.remove(task));
+        task.onComplete(
+          () -> liveTasks.remove(task));
         return task;
     }
 
     private void runOnVirtualThread(Concur<?> task) {
-        if (Thread.currentThread().isVirtual()) {
-            task.setExecutingThread(Thread.currentThread());
-            task.futureTask().run();
+        if (Thread.currentThread()
+            .isVirtual()) {
+            task.setExecutingThread(
+              Thread.currentThread());
+            task.futureTask()
+              .run();
             return;
         }
 
@@ -160,11 +192,14 @@ public final class ConcurRuntime implements AutoCloseable {
         // the custom executor's concurrency limit as well as its queueing.
         Thread thread;
         try {
-            thread = launcher.createUnstarted(task.name(), task.futureTask());
+            thread = launcher.createUnstarted(
+              task.name(),
+              task.futureTask());
             task.setExecutingThread(thread);
             thread.start();
         } catch (RuntimeException | Error failure) {
-            task.futureTask().fail(failure);
+            task.futureTask()
+              .fail(failure);
             task.abandonRunner();
             throw failure;
         }
@@ -178,7 +213,8 @@ public final class ConcurRuntime implements AutoCloseable {
             }
         }
         if (interrupted) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+              .interrupt();
         }
     }
 
@@ -190,15 +226,22 @@ public final class ConcurRuntime implements AutoCloseable {
      * @return an unstarted Concur representing the operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public Concur<Void> createUnstartedTask(String taskName, Runnable operation) {
-        Objects.requireNonNull(operation, "operation");
-        return createUnstartedTask(taskName, () -> {
-            operation.run();
-            return null;
-        });
+    public Concur<Void> createUnstartedTask(
+      String taskName,
+      Runnable operation) {
+        Objects.requireNonNull(
+          operation,
+          "operation");
+        return createUnstartedTask(
+          taskName,
+          () -> {
+              operation.run();
+              return null;
+          });
     }
 
-    static void throwException(Throwable t) throws Exception {
+    static void throwException(Throwable t)
+      throws Exception {
         if (t instanceof Exception ex) {
             throw ex;
         }
@@ -216,7 +259,9 @@ public final class ConcurRuntime implements AutoCloseable {
      * @throws IllegalStateException if the runtime is shut down
      */
     public Concur<Void> start(Runnable operation) {
-        return start(null, operation);
+        return start(
+          null,
+          operation);
     }
 
     /**
@@ -227,12 +272,18 @@ public final class ConcurRuntime implements AutoCloseable {
      * @return a Concur representing the running operation
      * @throws IllegalStateException if the runtime is shut down
      */
-    public Concur<Void> start(String taskName, Runnable operation) {
-        Objects.requireNonNull(operation, "operation");
-        return start(taskName, () -> {
-            operation.run();
-            return null;
-        });
+    public Concur<Void> start(
+      String taskName,
+      Runnable operation) {
+        Objects.requireNonNull(
+          operation,
+          "operation");
+        return start(
+          taskName,
+          () -> {
+              operation.run();
+              return null;
+          });
     }
 
     /**
@@ -251,7 +302,9 @@ public final class ConcurRuntime implements AutoCloseable {
      * @return the operation result
      */
     public <T> T scoped(ScopedOperation<T> operation) {
-        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(
+          operation,
+          "operation");
         try (ConcurScope scope = scope()) {
             return operation.run(scope);
         } catch (RuntimeException | Error e) {
@@ -290,14 +343,17 @@ public final class ConcurRuntime implements AutoCloseable {
         if (ownsExecutor && executorService != null) {
             executorService.shutdown();
             try {
-                if (!executorService.awaitTermination(5, TimeUnit.SECONDS)) {
+                if (!executorService.awaitTermination(
+                  5,
+                  TimeUnit.SECONDS)) {
                     executorService.shutdownNow();
                     abandonDiscardedRunners();
                 }
             } catch (InterruptedException e) {
                 executorService.shutdownNow();
                 abandonDiscardedRunners();
-                Thread.currentThread().interrupt();
+                Thread.currentThread()
+                  .interrupt();
             }
         }
     }
@@ -333,7 +389,8 @@ public final class ConcurRuntime implements AutoCloseable {
 
     void ensureNotShutdown() {
         if (shutdown) {
-            throw new IllegalStateException("ConcurRuntime is shut down");
+            throw new IllegalStateException(
+              "ConcurRuntime is shut down");
         }
     }
 
@@ -348,62 +405,76 @@ public final class ConcurRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the list of results in the same order as the inputs
      */
-    public <T> List<T> all(Collection<? extends Concur<? extends T>> tasks) {
+    public <T> List<T> all(
+      Collection<? extends Concur<? extends T>> tasks) {
         if (tasks == null) {
-            throw new IllegalArgumentException("Tasks collection cannot be null");
+            throw new IllegalArgumentException(
+              "Tasks collection cannot be null");
         }
         if (tasks.isEmpty()) {
             return java.util.Collections.emptyList();
         }
         requireNonNullElements(tasks);
 
-        CountDownLatch latch = new CountDownLatch(tasks.size());
-        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(
+          tasks.size());
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+          new java.util.concurrent.atomic.AtomicReference<>();
 
         for (Concur<? extends T> task : tasks) {
-            task.onComplete(() -> {
-                Concur.State state = task.lifecycleState();
-                if (state == Concur.State.FAILED) {
-                    try {
-                        task.awaitOutcome();
-                    } catch (Throwable t) {
-                        if (failure.compareAndSet(null, t)) {
-                            for (Concur<? extends T> other : tasks) {
-                                if (other != task) {
-                                    other.cancel(true);
-                                }
-                            }
-                            long count = latch.getCount();
-                            for (long i = 0; i < count; i++) {
-                                latch.countDown();
-                            }
-                        }
-                    }
-                } else if (state == Concur.State.CANCELLED) {
-                    java.util.concurrent.CancellationException ce = new java.util.concurrent.CancellationException("Concur " + task.name() + " was cancelled");
-                    if (failure.compareAndSet(null, ce)) {
-                        for (Concur<? extends T> other : tasks) {
-                            if (other != task) {
-                                other.cancel(true);
-                            }
-                        }
-                        long count = latch.getCount();
-                        for (long i = 0; i < count; i++) {
-                            latch.countDown();
-                        }
-                    }
-                } else {
-                    latch.countDown();
-                }
-            });
+            task.onComplete(
+              () -> {
+                  Concur.State state = task.lifecycleState();
+                  if (state == Concur.State.FAILED) {
+                      try {
+                          task.awaitOutcome();
+                      } catch (Throwable t) {
+                          if (failure.compareAndSet(
+                            null,
+                            t)) {
+                              for (Concur<? extends T> other : tasks) {
+                                  if (other != task) {
+                                      other.cancel(true);
+                                  }
+                              }
+                              long count = latch.getCount();
+                              for (long i = 0; i < count; i++) {
+                                  latch.countDown();
+                              }
+                          }
+                      }
+                  } else if (state == Concur.State.CANCELLED) {
+                      java.util.concurrent.CancellationException ce
+                        = new java.util.concurrent.CancellationException(
+                          "Concur " + task.name() + " was cancelled");
+                      if (failure.compareAndSet(
+                        null,
+                        ce)) {
+                          for (Concur<? extends T> other : tasks) {
+                              if (other != task) {
+                                  other.cancel(true);
+                              }
+                          }
+                          long count = latch.getCount();
+                          for (long i = 0; i < count; i++) {
+                              latch.countDown();
+                          }
+                      }
+                  } else {
+                      latch.countDown();
+                  }
+              });
         }
 
         try {
             latch.await();
         } catch (InterruptedException e) {
             cancelAll(tasks);
-            Thread.currentThread().interrupt();
-            throw new ConcurInterruptedException("Awaiting thread was interrupted", e);
+            Thread.currentThread()
+              .interrupt();
+            throw new ConcurInterruptedException(
+              "Awaiting thread was interrupted",
+              e);
         }
 
         Throwable t = failure.get();
@@ -417,9 +488,11 @@ public final class ConcurRuntime implements AutoCloseable {
             throw new ConcurExecutionException(t);
         }
 
-        List<T> results = new java.util.ArrayList<>(tasks.size());
+        List<T> results = new java.util.ArrayList<>(
+          tasks.size());
         for (Concur<? extends T> task : tasks) {
-            results.add(task.awaitOutcome());
+            results.add(
+              task.awaitOutcome());
         }
         return results;
     }
@@ -437,61 +510,75 @@ public final class ConcurRuntime implements AutoCloseable {
      */
     public <T> T any(Collection<? extends Concur<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
-            throw new IllegalArgumentException("Tasks collection cannot be null or empty");
+            throw new IllegalArgumentException(
+              "Tasks collection cannot be null or empty");
         }
         requireNonNullElements(tasks);
 
-        CountDownLatch latch = new CountDownLatch(tasks.size());
-        java.util.concurrent.atomic.AtomicReference<T> successValue = new java.util.concurrent.atomic.AtomicReference<>();
-        java.util.concurrent.atomic.AtomicBoolean hasSuccess = new java.util.concurrent.atomic.AtomicBoolean(false);
-        java.util.List<Throwable> failures = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        CountDownLatch latch = new CountDownLatch(
+          tasks.size());
+        java.util.concurrent.atomic.AtomicReference<T> successValue =
+          new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean hasSuccess =
+          new java.util.concurrent.atomic.AtomicBoolean(false);
+        java.util.List<Throwable> failures
+          = java.util.Collections.synchronizedList(
+            new java.util.ArrayList<>());
 
         for (Concur<? extends T> task : tasks) {
-            task.onComplete(() -> {
-                Concur.State state = task.lifecycleState();
-                if (state == Concur.State.SUCCESS) {
-                    try {
-                        T value = task.awaitOutcome();
-                        if (hasSuccess.compareAndSet(false, true)) {
-                            successValue.set(value);
-                            for (Concur<? extends T> other : tasks) {
-                                if (other != task) {
-                                    other.cancel(true);
-                                }
-                            }
-                            long count = latch.getCount();
-                            for (long i = 0; i < count; i++) {
-                                latch.countDown();
-                            }
-                        }
-                    } catch (Throwable t) {
-                        failures.add(t);
-                        latch.countDown();
-                    }
-                } else {
-                    try {
-                        task.awaitOutcome();
-                    } catch (Throwable t) {
-                        failures.add(t);
-                    }
-                    latch.countDown();
-                }
-            });
+            task.onComplete(
+              () -> {
+                  Concur.State state = task.lifecycleState();
+                  if (state == Concur.State.SUCCESS) {
+                      try {
+                          T value = task.awaitOutcome();
+                          if (hasSuccess.compareAndSet(
+                            false,
+                            true)) {
+                              successValue.set(value);
+                              for (Concur<? extends T> other : tasks) {
+                                  if (other != task) {
+                                      other.cancel(true);
+                                  }
+                              }
+                              long count = latch.getCount();
+                              for (long i = 0; i < count; i++) {
+                                  latch.countDown();
+                              }
+                          }
+                      } catch (Throwable t) {
+                          failures.add(t);
+                          latch.countDown();
+                      }
+                  } else {
+                      try {
+                          task.awaitOutcome();
+                      } catch (Throwable t) {
+                          failures.add(t);
+                      }
+                      latch.countDown();
+                  }
+              });
         }
 
         try {
             latch.await();
         } catch (InterruptedException e) {
             cancelAll(tasks);
-            Thread.currentThread().interrupt();
-            throw new ConcurInterruptedException("Awaiting thread was interrupted", e);
+            Thread.currentThread()
+              .interrupt();
+            throw new ConcurInterruptedException(
+              "Awaiting thread was interrupted",
+              e);
         }
 
         if (hasSuccess.get()) {
             return successValue.get();
         }
 
-        throw new AggregateException("All tasks failed", failures);
+        throw new AggregateException(
+          "All tasks failed",
+          failures);
     }
 
     /**
@@ -505,34 +592,43 @@ public final class ConcurRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return the result of the first completed task
      */
-    public <T> T race(Collection<? extends Concur<? extends T>> tasks) {
+    public <T> T race(
+      Collection<? extends Concur<? extends T>> tasks) {
         if (tasks == null || tasks.isEmpty()) {
-            throw new IllegalArgumentException("Tasks collection cannot be null or empty");
+            throw new IllegalArgumentException(
+              "Tasks collection cannot be null or empty");
         }
         requireNonNullElements(tasks);
 
         CountDownLatch latch = new CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicReference<Concur<? extends T>> firstCompleted = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<Concur<? extends T>> firstCompleted =
+          new java.util.concurrent.atomic.AtomicReference<>();
 
         for (Concur<? extends T> task : tasks) {
-            task.onComplete(() -> {
-                if (firstCompleted.compareAndSet(null, task)) {
-                    for (Concur<? extends T> other : tasks) {
-                        if (other != task) {
-                            other.cancel(true);
-                        }
-                    }
-                    latch.countDown();
-                }
-            });
+            task.onComplete(
+              () -> {
+                  if (firstCompleted.compareAndSet(
+                    null,
+                    task)) {
+                      for (Concur<? extends T> other : tasks) {
+                          if (other != task) {
+                              other.cancel(true);
+                          }
+                      }
+                      latch.countDown();
+                  }
+              });
         }
 
         try {
             latch.await();
         } catch (InterruptedException e) {
             cancelAll(tasks);
-            Thread.currentThread().interrupt();
-            throw new ConcurInterruptedException("Awaiting thread was interrupted", e);
+            Thread.currentThread()
+              .interrupt();
+            throw new ConcurInterruptedException(
+              "Awaiting thread was interrupted",
+              e);
         }
 
         Concur<? extends T> completed = firstCompleted.get();
@@ -547,16 +643,19 @@ public final class ConcurRuntime implements AutoCloseable {
      * @param tasks the tasks collection
      * @return an immutable snapshot of settled task handles
      */
-    public <T> Collection<Concur<? extends T>> allSettled(Collection<? extends Concur<? extends T>> tasks) {
+    public <T> Collection<Concur<? extends T>> allSettled(
+      Collection<? extends Concur<? extends T>> tasks) {
         if (tasks == null) {
-            throw new IllegalArgumentException("Tasks collection cannot be null");
+            throw new IllegalArgumentException(
+              "Tasks collection cannot be null");
         }
         if (tasks.isEmpty()) {
             return java.util.Collections.emptyList();
         }
         requireNonNullElements(tasks);
 
-        CountDownLatch latch = new CountDownLatch(tasks.size());
+        CountDownLatch latch = new CountDownLatch(
+          tasks.size());
 
         for (Concur<? extends T> task : tasks) {
             task.onComplete(latch::countDown);
@@ -566,8 +665,11 @@ public final class ConcurRuntime implements AutoCloseable {
             latch.await();
         } catch (InterruptedException e) {
             cancelAll(tasks);
-            Thread.currentThread().interrupt();
-            throw new ConcurInterruptedException("Awaiting thread was interrupted", e);
+            Thread.currentThread()
+              .interrupt();
+            throw new ConcurInterruptedException(
+              "Awaiting thread was interrupted",
+              e);
         }
 
         return List.copyOf(tasks);
@@ -580,16 +682,22 @@ public final class ConcurRuntime implements AutoCloseable {
      * @param tasks tasks owned by this operation
      * @return immutable success, failure, or cancellation outcomes
      */
-    public <T> List<ConcurOutcome<T>> settledResults(Collection<? extends Concur<? extends T>> tasks) {
+    public <T> List<ConcurOutcome<T>> settledResults(
+      Collection<? extends Concur<? extends T>> tasks) {
         Collection<Concur<? extends T>> settled = allSettled(tasks);
-        List<ConcurOutcome<T>> outcomes = new java.util.ArrayList<>(settled.size());
+        List<ConcurOutcome<T>> outcomes = new java.util.ArrayList<>(
+          settled.size());
         for (Concur<? extends T> task : settled) {
-            outcomes.add(switch (task.state()) {
-                case SUCCESS -> new ConcurOutcome.Success<>(task.resultNow());
-                case FAILED -> new ConcurOutcome.Failure<>(task.exceptionNow());
-                case CANCELLED -> new ConcurOutcome.Cancelled<>();
-                case RUNNING -> throw new IllegalStateException("Task has not settled");
-            });
+            outcomes.add(
+              switch (task.state()) {
+                  case SUCCESS -> new ConcurOutcome.Success<>(
+                    task.resultNow());
+                  case FAILED -> new ConcurOutcome.Failure<>(
+                    task.exceptionNow());
+                  case CANCELLED -> new ConcurOutcome.Cancelled<>();
+                  case RUNNING -> throw new IllegalStateException(
+                    "Task has not settled");
+              });
         }
         return List.copyOf(outcomes);
     }
@@ -602,13 +710,14 @@ public final class ConcurRuntime implements AutoCloseable {
         }
     }
 
-    static void requireNonNullElements(Collection<? extends Concur<?>> tasks) {
+    static void requireNonNullElements(
+      Collection<? extends Concur<?>> tasks) {
         for (Concur<?> task : tasks) {
-            Objects.requireNonNull(task, "Tasks collection must not contain null elements");
+            Objects.requireNonNull(
+              task,
+              "Tasks collection must not contain null elements");
         }
     }
-
-
 
     /**
      * Builder for configuring and creating an {@link ConcurRuntime}.
@@ -616,9 +725,12 @@ public final class ConcurRuntime implements AutoCloseable {
     public static final class Builder {
         String threadNamePrefix = "java-concur-";
         ConcurDecorator taskDecorator = ConcurDecorator.identity();
-        Thread.UncaughtExceptionHandler uncaughtExceptionHandler = (t, e) ->
-                LOGGER.log(System.Logger.Level.ERROR,
-                        "Uncaught exception in concurrent task thread '" + t.getName() + "'", e);
+        Thread.UncaughtExceptionHandler uncaughtExceptionHandler =
+          (t, e) ->
+        LOGGER.log(
+          System.Logger.Level.ERROR,
+          "Uncaught exception in concurrent task thread '" + t.getName() + "'",
+          e);
         ExecutorService executorService;
         boolean ownsExecutor = false;
 
@@ -632,7 +744,9 @@ public final class ConcurRuntime implements AutoCloseable {
          * @return this builder
          */
         public Builder threadNamePrefix(String prefix) {
-            this.threadNamePrefix = Objects.requireNonNull(prefix, "threadNamePrefix");
+            this.threadNamePrefix = Objects.requireNonNull(
+              prefix,
+              "threadNamePrefix");
             return this;
         }
 
@@ -643,7 +757,9 @@ public final class ConcurRuntime implements AutoCloseable {
          * @return this builder
          */
         public Builder taskDecorator(ConcurDecorator decorator) {
-            this.taskDecorator = Objects.requireNonNull(decorator, "decorator");
+            this.taskDecorator = Objects.requireNonNull(
+              decorator,
+              "decorator");
             return this;
         }
 
@@ -657,8 +773,11 @@ public final class ConcurRuntime implements AutoCloseable {
          * @param handler the handler
          * @return this builder
          */
-        public Builder uncaughtExceptionHandler(Thread.UncaughtExceptionHandler handler) {
-            this.uncaughtExceptionHandler = Objects.requireNonNull(handler, "uncaughtExceptionHandler");
+        public Builder uncaughtExceptionHandler(
+          Thread.UncaughtExceptionHandler handler) {
+            this.uncaughtExceptionHandler = Objects.requireNonNull(
+              handler,
+              "uncaughtExceptionHandler");
             return this;
         }
 
@@ -673,7 +792,9 @@ public final class ConcurRuntime implements AutoCloseable {
          * @param ownsExecutor whether this runtime owns the executor service and should close it when shut down
          * @return this builder
          */
-        public Builder executorService(ExecutorService executorService, boolean ownsExecutor) {
+        public Builder executorService(
+          ExecutorService executorService,
+          boolean ownsExecutor) {
             this.executorService = executorService;
             this.ownsExecutor = ownsExecutor;
             return this;

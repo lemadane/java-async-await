@@ -3,7 +3,8 @@ package com.lemadane.concur;
 /**
  * Exception thrown when an asynchronous task fails with a checked exception.
  */
-public final class ConcurExecutionException extends RuntimeException {
+public final class ConcurExecutionException
+  extends RuntimeException {
     static final long serialVersionUID = 1L;
 
     /**
@@ -12,7 +13,11 @@ public final class ConcurExecutionException extends RuntimeException {
      * @param cause the underlying cause
      */
     public ConcurExecutionException(Throwable cause) {
-        super(cause != null ? cause.getMessage() : null, cause);
+        super(
+          cause != null
+            ? cause.getMessage()
+            : null,
+          cause);
     }
 
     /**
@@ -21,7 +26,11 @@ public final class ConcurExecutionException extends RuntimeException {
      * @param message the detail message
      * @param cause the underlying cause
      */
-    public ConcurExecutionException(String message, Throwable cause) {
-        super(message, cause);
+    public ConcurExecutionException(
+      String message,
+      Throwable cause) {
+        super(
+          message,
+          cause);
     }
 }
